@@ -1,0 +1,68 @@
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+!.env.*.example
+
+*.pem
+*.key
+secrets/
+credentials.json
+
+# Golang
+*.exe
+*.test
+*.out
+coverage.out
+/backend/bin/
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node.js and frontend
+node_modules/
+dist/
+build/
+.vite/
+coverage/
+*.tsbuildinfo
+npm-debug.log*
+
+# AI models and datasets
+*.gguf
+*.safetensors
+*.onnx
+models/
+model_cache/
+embedding_cache/
+
+# Local database and temporary files
+*.db
+*.sqlite
+*.sqlite3
+pgdata/
+tmp/
+temp/
+
+# Code execution artifacts
+/execution-engine/workspaces/
+/execution-engine/artifacts/
+
+# Logs
+*.log
+logs/
+
+# IDE and operating system
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.swp
