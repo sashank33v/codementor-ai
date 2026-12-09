@@ -4,20 +4,32 @@ import (
 	"log"
 
 	"github.com/gin-gonic/gin"
+	"github.com/sashank33v/codementor-ai/backend/internal/config"
 )
 
 func main() {
-	// Initialize Gin router
+	cfg, err := config.Load()
+
+	if err != nil {
+		log.Fatalf("Configuration error: %v", err)
+	}
+
+	if cfg.Environment == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
 	router := gin.New()
 
-	// Register global middleware
 	router.Use(gin.Logger())
 	router.Use(gin.Recovery())
 
-	// Start HTTP server
-	log.Println("CodeMentor AI backend starting on port 8080")
+	log.Printf(
+		"CodeMentor AI backend starting on port %s [%s]",
+		cfg.Port,
+		cfg.Environment,
+	)
 
-	if err := router.Run(":8080"); err != nil {
+	if err := router.Run(":" + cfg.Port); err != nil {
 		log.Fatalf("Failed to start server: %v", err)
 	}
 }
