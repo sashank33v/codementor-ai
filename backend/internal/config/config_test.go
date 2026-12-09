@@ -60,3 +60,21 @@ func TestLoadInvalidEnvironment(t *testing.T) {
 		t.Error("expected invalid environment error")
 	}
 }
+func TestLoadDatabaseURL(t *testing.T) {
+	t.Setenv("PORT", "8080")
+	t.Setenv("APP_ENV", "test")
+
+	expectedURL := "postgres://test:test@localhost:5434/testdb"
+
+	t.Setenv("DATABASE_URL", expectedURL)
+
+	cfg, err := Load()
+
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	if cfg.DatabaseURL != expectedURL {
+		t.Error("DATABASE_URL was not loaded correctly")
+	}
+}

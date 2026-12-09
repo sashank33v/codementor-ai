@@ -9,12 +9,14 @@ import (
 type Config struct {
 	Port        string
 	Environment string
+	DatabaseURL string
 }
 
 func Load() (*Config, error) {
 	cfg := &Config{
 		Port:        getEnv("PORT", "8080"),
 		Environment: getEnv("APP_ENV", "development"),
+		DatabaseURL: os.Getenv("DATABASE_URL"),
 	}
 
 	// Validate the server port.
