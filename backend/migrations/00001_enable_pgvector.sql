@@ -1,0 +1,3 @@
+-- +goose Up
+
+CREATE EXTENSION IF NOT EXISTS vector;
