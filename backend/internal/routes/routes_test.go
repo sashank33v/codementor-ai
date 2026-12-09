@@ -14,7 +14,7 @@ func TestHealthEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	router := gin.New()
-	Register(router)
+	Register(router, nil, nil)
 
 	request := httptest.NewRequest(
 		http.MethodGet,
@@ -65,7 +65,7 @@ func TestUnknownEndpoint(t *testing.T) {
 	gin.SetMode(gin.TestMode)
 
 	router := gin.New()
-	Register(router)
+	Register(router, nil, nil)
 
 	request := httptest.NewRequest(
 		http.MethodGet,

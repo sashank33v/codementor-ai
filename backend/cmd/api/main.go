@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/gin-gonic/gin"
-
+	"github.com/sashank33v/codementor-ai/backend/internal/clients/ai"
 	"github.com/sashank33v/codementor-ai/backend/internal/config"
 	"github.com/sashank33v/codementor-ai/backend/internal/database"
 	"github.com/sashank33v/codementor-ai/backend/internal/routes"
@@ -54,6 +54,19 @@ func run() error {
 
 	log.Println("PostgreSQL connection pool initialized successfully")
 
+	// Initialize reusable Python AI service client.
+	aiClient, err := ai.New(cfg.AIServiceURL)
+
+	if err != nil {
+		return fmt.Errorf(
+			"AI client initialization failed: %w",
+			err,
+		)
+	}
+
+	defer aiClient.Close()
+
+	log.Println("Python AI service HTTP client initialized successfully")
 	// 5. Configure Gin environment.
 	if cfg.Environment == "production" {
 		gin.SetMode(gin.ReleaseMode)
@@ -71,7 +84,7 @@ func run() error {
 	router.Use(gin.Recovery())
 
 	// 7. Register application routes.
-	routes.Register(router)
+	routes.Register(router, pool.Ping, aiClient.Ping)
 
 	// 8. Start HTTP server.
 	log.Printf(

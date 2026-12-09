@@ -7,16 +7,18 @@ import (
 )
 
 type Config struct {
-	Port        string
-	Environment string
-	DatabaseURL string
+	Port         string
+	Environment  string
+	DatabaseURL  string
+	AIServiceURL string
 }
 
 func Load() (*Config, error) {
 	cfg := &Config{
-		Port:        getEnv("PORT", "8080"),
-		Environment: getEnv("APP_ENV", "development"),
-		DatabaseURL: os.Getenv("DATABASE_URL"),
+		Port:         getEnv("PORT", "8080"),
+		Environment:  getEnv("APP_ENV", "development"),
+		DatabaseURL:  os.Getenv("DATABASE_URL"),
+		AIServiceURL: getEnv("AI_SERVICE_URL", "http://127.0.0.1:8000"),
 	}
 
 	// Validate the server port.
