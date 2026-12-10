@@ -134,7 +134,7 @@ func RegisterRoutes(
 ) {
 
 	// Bound concurrent expensive password hashing.
-	slots := make(chan struct{}, 4)
+	slots := passwordSlots
 
 	group := router.Group("/api/v1/auth")
 

@@ -112,7 +112,19 @@ func run() error {
 	)
 
 	// Register authentication endpoints.
+	tokenManager, err := auth.NewTokenManager(
+		os.Getenv("JWT_SECRET"),
+	)
+
+	if err != nil {
+		return fmt.Errorf("authentication configuration failed: %w", err)
+	}
+
 	auth.RegisterRoutes(router, pool)
+
+	if err := auth.RegisterLoginRoutes(router, pool, tokenManager); err != nil {
+		return fmt.Errorf("authentication initialization failed: %w", err)
+	}
 
 	// 8. Configure HTTP server.
 	server := &http.Server{
