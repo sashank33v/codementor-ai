@@ -128,6 +128,7 @@ func run() error {
 
 	// Register protected authentication endpoints.
 	auth.RegisterProtectedRoutes(router, pool, tokenManager)
+	auth.RegisterUserRoutes(router, pool, tokenManager)
 
 	// 8. Configure HTTP server.
 	server := &http.Server{
