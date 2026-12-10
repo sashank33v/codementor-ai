@@ -126,6 +126,9 @@ func run() error {
 		return fmt.Errorf("authentication initialization failed: %w", err)
 	}
 
+	// Register protected authentication endpoints.
+	auth.RegisterProtectedRoutes(router, pool, tokenManager)
+
 	// 8. Configure HTTP server.
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
