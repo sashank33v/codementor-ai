@@ -17,8 +17,10 @@ import (
 
 	"github.com/sashank33v/codementor-ai/backend/internal/auth"
 	"github.com/sashank33v/codementor-ai/backend/internal/clients/ai"
+	executionclient "github.com/sashank33v/codementor-ai/backend/internal/clients/execution"
 	"github.com/sashank33v/codementor-ai/backend/internal/config"
 	"github.com/sashank33v/codementor-ai/backend/internal/database"
+	"github.com/sashank33v/codementor-ai/backend/internal/execution"
 	"github.com/sashank33v/codementor-ai/backend/internal/routes"
 )
 
@@ -132,11 +134,24 @@ func run() error {
 	auth.RegisterUserRoutes(router, pool, tokenManager)
 	auth.RegisterSessionRoutes(router, pool, tokenManager)
 
+	// Execution is deliberately opt-in for trusted local development.
+	var runner execution.Runner
+	if os.Getenv("EXECUTION_DEV_ENABLED") == "true" {
+		client, err := executionclient.New(os.Getenv("EXECUTION_GATEWAY_URL"), os.Getenv("EXECUTION_GATEWAY_TOKEN"), os.Getenv("EXECUTION_CA_B64"))
+		if err != nil {
+			return fmt.Errorf("execution gateway configuration failed: %w", err)
+		}
+		defer client.Close()
+		runner = client
+	}
+	execution.NewAPI(pool, runner).RegisterRoutes(router, tokenManager)
+
 	// 8. Configure HTTP server.
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
 		IdleTimeout:       60 * time.Second,
 		MaxHeaderBytes:    1 << 20,
 	}
