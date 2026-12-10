@@ -1,0 +1,17 @@
+{
+  "python": {
+    "package": "python",
+    "version": "3.12.0",
+    "runtime": "python"
+  },
+  "go": {
+    "package": "go",
+    "version": "1.16.2",
+    "runtime": "go"
+  },
+  "javascript": {
+    "package": "node",
+    "version": "20.11.1",
+    "runtime": "javascript"
+  }
+}
