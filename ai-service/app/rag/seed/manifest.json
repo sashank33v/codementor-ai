@@ -1,0 +1,54 @@
+[
+  {
+    "file": "go.md",
+    "language": "go",
+    "name": "CodeMentor original starter notes",
+    "base_url": "https://github.com/sashank33v/codementor-ai/blob/main/ai-service/app/rag/seed/go.md",
+    "document_url": "https://github.com/sashank33v/codementor-ai/blob/main/ai-service/app/rag/seed/go.md",
+    "title": "Go starter notes",
+    "source_type": "licensed_reference",
+    "license_name": "Original generated project notes; local project use",
+    "license_url": "https://github.com/sashank33v/codementor-ai/blob/main/docs/f5-rag.md",
+    "approved": true,
+    "version": "f5-v1",
+    "references": [
+      "https://go.dev/doc/effective_go",
+      "https://pkg.go.dev/sync",
+      "https://pkg.go.dev/context"
+    ]
+  },
+  {
+    "file": "python.md",
+    "language": "python",
+    "name": "CodeMentor original starter notes",
+    "base_url": "https://github.com/sashank33v/codementor-ai/blob/main/ai-service/app/rag/seed/python.md",
+    "document_url": "https://github.com/sashank33v/codementor-ai/blob/main/ai-service/app/rag/seed/python.md",
+    "title": "Python starter notes",
+    "source_type": "licensed_reference",
+    "license_name": "Original generated project notes; local project use",
+    "license_url": "https://github.com/sashank33v/codementor-ai/blob/main/docs/f5-rag.md",
+    "approved": true,
+    "version": "f5-v1",
+    "references": [
+      "https://docs.python.org/3/tutorial/controlflow.html",
+      "https://docs.python.org/3/reference/compound_stmts.html"
+    ]
+  },
+  {
+    "file": "javascript.md",
+    "language": "javascript",
+    "name": "CodeMentor original starter notes",
+    "base_url": "https://github.com/sashank33v/codementor-ai/blob/main/ai-service/app/rag/seed/javascript.md",
+    "document_url": "https://github.com/sashank33v/codementor-ai/blob/main/ai-service/app/rag/seed/javascript.md",
+    "title": "Javascript starter notes",
+    "source_type": "licensed_reference",
+    "license_name": "Original generated project notes; local project use",
+    "license_url": "https://github.com/sashank33v/codementor-ai/blob/main/docs/f5-rag.md",
+    "approved": true,
+    "version": "f5-v1",
+    "references": [
+      "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Using_promises",
+      "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Closures"
+    ]
+  }
+]

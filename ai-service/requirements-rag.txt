@@ -1,0 +1,5 @@
+# CPU-only embeddings and local document extraction.
+numpy==2.2.6
+onnxruntime==1.23.2
+tokenizers==0.22.2
+pypdf==6.4.0

@@ -92,8 +92,8 @@ BEGIN
     WHERE is_applied = TRUE;
 
     IF applied_versions IS DISTINCT FROM
-        ARRAY[0,1,2,3,4,5,6,7,8]::BIGINT[]
-        OR (SELECT COUNT(*) FROM goose_db_version) <> 9
+        ARRAY[0,1,2,3,4,5,6,7,8,9]::BIGINT[]
+        OR (SELECT COUNT(*) FROM goose_db_version) <> 10
     THEN
         RAISE EXCEPTION
             'Incorrect migration history: %',
@@ -101,7 +101,7 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'PASS: Migration versions 1 through 8';
+        'PASS: Migration versions 1 through 9';
 
 
     -- TEST 4: Verify constraints and indexes.
