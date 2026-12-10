@@ -101,13 +101,13 @@ func TestPreferencesIntegration(t *testing.T) {
 			t.Fatal("invalid registration response")
 		}
 
-		token, err := manager.Issue(result.User.ID)
+		pair, err := createSession(ctx, pool, manager, result.User.ID)
 
 		if err != nil {
 			t.Fatal("token issuance failed")
 		}
 
-		return result.User, token
+		return result.User, pair.AccessToken
 	}
 
 	_, tokenA := createAccount()

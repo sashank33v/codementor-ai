@@ -37,6 +37,7 @@ func RegisterLoginRoutes(
 		return errors.New("login initialization failed")
 	}
 
+	accountLimiter := newFixedLimiter(10, 10000)
 	router.POST("/api/v1/auth/login", func(c *gin.Context) {
 
 		c.Header("Cache-Control", "no-store")
@@ -87,6 +88,11 @@ func RegisterLoginRoutes(
 
 		if normalizeRegistration(&input) != nil {
 			reject()
+			return
+		}
+
+		if !accountLimiter.allow(input.Email, time.Now()) {
+			rejectRateLimit(c)
 			return
 		}
 
@@ -153,7 +159,7 @@ func RegisterLoginRoutes(
 			return
 		}
 
-		accessToken, err := tokens.Issue(user.ID)
+		pair, err := createSession(ctx, pool, tokens, user.ID)
 
 		if err != nil {
 			c.JSON(http.StatusInternalServerError,
@@ -162,11 +168,12 @@ func RegisterLoginRoutes(
 		}
 
 		c.JSON(http.StatusOK, gin.H{
-			"message":      "login successful",
-			"access_token": accessToken,
-			"token_type":   "Bearer",
-			"expires_in":   int(AccessTokenTTL.Seconds()),
-			"user":         user,
+			"message":       "login successful",
+			"access_token":  pair.AccessToken,
+			"refresh_token": pair.RefreshToken,
+			"token_type":    pair.TokenType,
+			"expires_in":    pair.ExpiresIn,
+			"user":          user,
 		})
 	})
 

@@ -9,6 +9,7 @@ import (
 )
 
 const testUserID = "12345678-1234-1234-1234-123456789abc"
+const testSessionID = "87654321-4321-4321-4321-cba987654321"
 
 func testTokenManager(t *testing.T) *TokenManager {
 
@@ -43,7 +44,7 @@ func TestJWTIssueAndVerify(t *testing.T) {
 
 	manager := testTokenManager(t)
 
-	token, err := manager.Issue(testUserID)
+	token, err := manager.Issue(testUserID, testSessionID)
 
 	if err != nil {
 		t.Fatal(err)
@@ -55,7 +56,7 @@ func TestJWTIssueAndVerify(t *testing.T) {
 		t.Fatal("valid token verification failed")
 	}
 
-	if _, err := manager.Issue("invalid-user"); err == nil {
+	if _, err := manager.Issue("invalid-user", testSessionID); err == nil {
 		t.Fatal("invalid user identity accepted")
 	}
 }
@@ -67,7 +68,8 @@ func TestJWTRejectsInvalidTokens(t *testing.T) {
 	now := time.Now().UTC().Truncate(time.Second)
 
 	validClaims := AccessClaims{
-		TokenUse: "access",
+		TokenUse:  "access",
+		SessionID: testSessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   testUserID,
 			Issuer:    tokenIssuer,
@@ -100,6 +102,7 @@ func TestJWTRejectsInvalidTokens(t *testing.T) {
 		{"InvalidSubject", func(c *AccessClaims) {
 			c.Subject = "invalid-user"
 		}},
+		{"MissingSession", func(c *AccessClaims) { c.SessionID = "" }},
 		{"WrongTokenUse", func(c *AccessClaims) {
 			c.TokenUse = "refresh"
 		}},
@@ -134,7 +137,7 @@ func TestJWTSignatureProtection(t *testing.T) {
 
 	manager := testTokenManager(t)
 
-	token, err := manager.Issue(testUserID)
+	token, err := manager.Issue(testUserID, testSessionID)
 
 	if err != nil {
 		t.Fatal(err)
@@ -155,7 +158,8 @@ func TestJWTSignatureProtection(t *testing.T) {
 	now := time.Now().UTC()
 
 	claims := AccessClaims{
-		TokenUse: "access",
+		TokenUse:  "access",
+		SessionID: testSessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   testUserID,
 			Issuer:    tokenIssuer,

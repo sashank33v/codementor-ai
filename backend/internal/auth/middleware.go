@@ -13,6 +13,7 @@ import (
 )
 
 const authenticatedUserKey = "authenticated_user"
+const authenticatedSessionKey = "authenticated_session"
 
 func RequireAuth(
 	pool *pgxpool.Pool,
@@ -50,7 +51,7 @@ func RequireAuth(
 		}
 
 		// 2. Verify JWT and extract user UUID.
-		userID, err := tokens.Verify(parts[1])
+		userID, sessionID, err := tokens.VerifySession(parts[1])
 
 		if err != nil {
 			reject()
@@ -75,7 +76,12 @@ func RequireAuth(
 			FROM users
 			WHERE id = $1::uuid
 			  AND is_active = TRUE
-		`, userID).Scan(
+              AND EXISTS (
+                  SELECT 1 FROM auth_sessions s
+                  WHERE s.id = $2::uuid AND s.user_id = users.id
+                    AND s.revoked_at IS NULL AND s.expires_at > NOW()
+              )
+        `, userID, sessionID).Scan(
 			&user.ID,
 			&user.DisplayName,
 			&user.Email,
@@ -99,6 +105,7 @@ func RequireAuth(
 
 		// 4. Store authenticated user in Gin context.
 		c.Set(authenticatedUserKey, user)
+		c.Set(authenticatedSessionKey, sessionID)
 
 		// 5. Continue to the protected handler.
 		c.Next()

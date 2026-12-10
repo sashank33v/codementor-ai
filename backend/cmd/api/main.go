@@ -103,6 +103,7 @@ func run() error {
 
 	router.Use(gin.Logger())
 	router.Use(gin.Recovery())
+	router.Use(auth.AuthRateLimit())
 
 	// 7. Inject actual dependency readiness checks.
 	routes.Register(
@@ -129,6 +130,7 @@ func run() error {
 	// Register protected authentication endpoints.
 	auth.RegisterProtectedRoutes(router, pool, tokenManager)
 	auth.RegisterUserRoutes(router, pool, tokenManager)
+	auth.RegisterSessionRoutes(router, pool, tokenManager)
 
 	// 8. Configure HTTP server.
 	server := &http.Server{

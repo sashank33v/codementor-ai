@@ -49,7 +49,7 @@ func TestMiddlewareRejectsUnauthorizedRequests(t *testing.T) {
 	// Invalid tokens must be rejected before accessing DB.
 	RegisterProtectedRoutes(router, nil, manager)
 
-	valid, err := manager.Issue(testUserID)
+	valid, err := manager.Issue(testUserID, testSessionID)
 
 	if err != nil {
 		t.Fatal(err)
@@ -60,7 +60,8 @@ func TestMiddlewareRejectsUnauthorizedRequests(t *testing.T) {
 	expired, err := jwt.NewWithClaims(
 		jwt.SigningMethodHS256,
 		AccessClaims{
-			TokenUse: "access",
+			TokenUse:  "access",
+			SessionID: testSessionID,
 			RegisteredClaims: jwt.RegisteredClaims{
 				Subject:   testUserID,
 				Issuer:    tokenIssuer,

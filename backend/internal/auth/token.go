@@ -1,6 +1,7 @@
 package auth
 
 import (
+	"crypto/rand"
 	"encoding/hex"
 	"errors"
 	"regexp"
@@ -26,7 +27,8 @@ type TokenManager struct {
 }
 
 type AccessClaims struct {
-	TokenUse string `json:"token_use"`
+	TokenUse  string `json:"token_use"`
+	SessionID string `json:"sid"`
 	jwt.RegisteredClaims
 }
 
@@ -43,18 +45,24 @@ func NewTokenManager(secret string) (*TokenManager, error) {
 	return &TokenManager{key: key}, nil
 }
 
-func (m *TokenManager) Issue(userID string) (string, error) {
+func (m *TokenManager) Issue(userID, sessionID string) (string, error) {
 
-	if !uuidPattern.MatchString(userID) {
+	if !uuidPattern.MatchString(userID) || !uuidPattern.MatchString(sessionID) {
 		return "", errors.New("invalid user identity")
 	}
 
 	now := time.Now().UTC().Truncate(time.Second)
+	nonce := make([]byte, 16)
+	if _, err := rand.Read(nonce); err != nil {
+		return "", err
+	}
 
 	claims := AccessClaims{
-		TokenUse: "access",
+		TokenUse:  "access",
+		SessionID: sessionID,
 		RegisteredClaims: jwt.RegisteredClaims{
 			Subject:   userID,
+			ID:        hex.EncodeToString(nonce),
 			Issuer:    tokenIssuer,
 			Audience:  jwt.ClaimStrings{tokenAudience},
 			IssuedAt:  jwt.NewNumericDate(now),
@@ -71,9 +79,14 @@ func (m *TokenManager) Issue(userID string) (string, error) {
 }
 
 func (m *TokenManager) Verify(rawToken string) (string, error) {
+	userID, _, err := m.VerifySession(rawToken)
+	return userID, err
+}
+
+func (m *TokenManager) VerifySession(rawToken string) (string, string, error) {
 
 	if rawToken == "" || len(rawToken) > 4096 {
-		return "", ErrInvalidToken
+		return "", "", ErrInvalidToken
 	}
 
 	claims := &AccessClaims{}
@@ -97,21 +110,22 @@ func (m *TokenManager) Verify(rawToken string) (string, error) {
 	)
 
 	if err != nil || token == nil || !token.Valid {
-		return "", ErrInvalidToken
+		return "", "", ErrInvalidToken
 	}
 
 	if claims.TokenUse != "access" ||
 		claims.IssuedAt == nil ||
-		!uuidPattern.MatchString(claims.Subject) {
+		!uuidPattern.MatchString(claims.Subject) ||
+		!uuidPattern.MatchString(claims.SessionID) {
 
-		return "", ErrInvalidToken
+		return "", "", ErrInvalidToken
 	}
 
 	lifetime := claims.ExpiresAt.Time.Sub(claims.IssuedAt.Time)
 
 	if lifetime <= 0 || lifetime > AccessTokenTTL {
-		return "", ErrInvalidToken
+		return "", "", ErrInvalidToken
 	}
 
-	return claims.Subject, nil
+	return claims.Subject, claims.SessionID, nil
 }
