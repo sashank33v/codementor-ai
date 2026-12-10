@@ -15,6 +15,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
+	"github.com/sashank33v/codementor-ai/backend/internal/auth"
 	"github.com/sashank33v/codementor-ai/backend/internal/clients/ai"
 	"github.com/sashank33v/codementor-ai/backend/internal/config"
 	"github.com/sashank33v/codementor-ai/backend/internal/database"
@@ -109,6 +110,9 @@ func run() error {
 		pool.Ping,
 		aiClient.ReadyPing,
 	)
+
+	// Register authentication endpoints.
+	auth.RegisterRoutes(router, pool)
 
 	// 8. Configure HTTP server.
 	server := &http.Server{
