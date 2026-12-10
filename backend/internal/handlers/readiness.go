@@ -3,25 +3,26 @@ package handlers
 import (
 	"context"
 	"net/http"
+	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 )
 
-const dependencyTimeout = 2 * time.Second
+const (
+	databaseTimeout = 2 * time.Second
+	aiTimeout       = 3 * time.Second
+)
 
 func checkDependency(
 	parent context.Context,
 	ping func(context.Context) error,
+	timeout time.Duration,
 ) (string, int64) {
 
 	start := time.Now()
 
-	ctx, cancel := context.WithTimeout(
-		parent,
-		dependencyTimeout,
-	)
-
+	ctx, cancel := context.WithTimeout(parent, timeout)
 	defer cancel()
 
 	status := "up"
@@ -43,21 +44,41 @@ func Readiness(
 
 	return func(c *gin.Context) {
 
-		dbStatus, dbLatency := checkDependency(
-			c.Request.Context(),
-			databasePing,
-		)
+		ctx := c.Request.Context()
 
-		aiStatus, aiLatency := checkDependency(
-			c.Request.Context(),
-			aiPing,
-		)
+		var wg sync.WaitGroup
+
+		var dbStatus, aiStatus string
+		var dbLatency, aiLatency int64
+
+		wg.Add(2)
+
+		go func() {
+			defer wg.Done()
+
+			dbStatus, dbLatency = checkDependency(
+				ctx,
+				databasePing,
+				databaseTimeout,
+			)
+		}()
+
+		go func() {
+			defer wg.Done()
+
+			aiStatus, aiLatency = checkDependency(
+				ctx,
+				aiPing,
+				aiTimeout,
+			)
+		}()
+
+		wg.Wait()
 
 		status := "ready"
 		statusCode := http.StatusOK
 
 		if dbStatus != "up" || aiStatus != "up" {
-
 			status = "not_ready"
 			statusCode = http.StatusServiceUnavailable
 		}
@@ -73,7 +94,6 @@ func Readiness(
 					"status":     dbStatus,
 					"latency_ms": dbLatency,
 				},
-
 				"ai_service": gin.H{
 					"status":     aiStatus,
 					"latency_ms": aiLatency,

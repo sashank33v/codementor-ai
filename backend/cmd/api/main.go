@@ -5,9 +5,16 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
 	"strings"
+	"syscall"
+	"time"
 
 	"github.com/gin-gonic/gin"
+
 	"github.com/sashank33v/codementor-ai/backend/internal/clients/ai"
 	"github.com/sashank33v/codementor-ai/backend/internal/config"
 	"github.com/sashank33v/codementor-ai/backend/internal/database"
@@ -16,7 +23,7 @@ import (
 
 func main() {
 	if err := run(); err != nil {
-		log.Fatalf("Application startup failed: %v", err)
+		log.Fatalf("Application failed: %v", err)
 	}
 }
 
@@ -29,32 +36,39 @@ func run() error {
 		return fmt.Errorf("configuration error: %w", err)
 	}
 
-	// 2. Validate mandatory database configuration.
 	if strings.TrimSpace(cfg.DatabaseURL) == "" {
 		return errors.New("DATABASE_URL is required")
 	}
 
-	// 3. Initialize database connection pool.
-	ctx := context.Background()
+	// 2. Handle operating system termination signals.
+	ctx, stop := signal.NotifyContext(
+		context.Background(),
+		os.Interrupt,
+		syscall.SIGTERM,
+	)
 
+	defer stop()
+
+	// 3. Initialize PostgreSQL connection pool.
 	pool, err := database.Connect(
 		ctx,
 		cfg.DatabaseURL,
 	)
 
 	if err != nil {
-		// Avoid exposing database credentials in logs.
 		return errors.New(
 			"database startup failed: check DATABASE_URL and PostgreSQL availability",
 		)
 	}
 
-	// 4. Release database resources when run() returns.
-	defer pool.Close()
+	defer func() {
+		pool.Close()
+		log.Println("PostgreSQL connection pool closed")
+	}()
 
 	log.Println("PostgreSQL connection pool initialized successfully")
 
-	// Initialize reusable Python AI service client.
+	// 4. Initialize reusable AI HTTP client.
 	aiClient, err := ai.New(cfg.AIServiceURL)
 
 	if err != nil {
@@ -64,38 +78,68 @@ func run() error {
 		)
 	}
 
-	defer aiClient.Close()
+	defer func() {
+		aiClient.Close()
+		log.Println("AI service HTTP client closed")
+	}()
 
 	log.Println("Python AI service HTTP client initialized successfully")
+
 	// 5. Configure Gin environment.
 	if cfg.Environment == "production" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	// 6. Initialize HTTP router.
+	// 6. Initialize router and middleware.
 	router := gin.New()
 
-	// Disable trusting proxy-provided client IP headers.
 	if err := router.SetTrustedProxies(nil); err != nil {
-		return fmt.Errorf("trusted proxy configuration failed: %w", err)
+		return fmt.Errorf(
+			"trusted proxy configuration failed: %w",
+			err,
+		)
 	}
 
 	router.Use(gin.Logger())
 	router.Use(gin.Recovery())
 
-	// 7. Register application routes.
-	routes.Register(router, pool.Ping, aiClient.Ping)
+	// 7. Inject actual dependency readiness checks.
+	routes.Register(
+		router,
+		pool.Ping,
+		aiClient.ReadyPing,
+	)
 
-	// 8. Start HTTP server.
+	// 8. Configure HTTP server.
+	server := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           router,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       60 * time.Second,
+		MaxHeaderBytes:    1 << 20,
+	}
+
+	// 9. Create TCP listener.
+	listener, err := net.Listen(
+		"tcp",
+		server.Addr,
+	)
+
+	if err != nil {
+		return fmt.Errorf(
+			"failed to create HTTP listener: %w",
+			err,
+		)
+	}
+
+	defer listener.Close()
+
 	log.Printf(
 		"CodeMentor AI backend starting on port %s [%s]",
 		cfg.Port,
 		cfg.Environment,
 	)
 
-	if err := router.Run(":" + cfg.Port); err != nil {
-		return fmt.Errorf("HTTP server failed: %w", err)
-	}
-
-	return nil
+	// 10. Start server with graceful shutdown support.
+	return serveHTTP(ctx, server, listener)
 }

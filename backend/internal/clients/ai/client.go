@@ -26,8 +26,13 @@ type HealthResponse struct {
 	Service   string `json:"service"`
 	Version   string `json:"version"`
 	Timestamp string `json:"timestamp"`
+
+	Dependencies map[string]struct {
+		Status string `json:"status"`
+	} `json:"dependencies"`
 }
 
+// Initialize reusable HTTP client.
 func New(baseURL string) (*Client, error) {
 
 	parsedURL, err := url.Parse(
@@ -44,14 +49,11 @@ func New(baseURL string) (*Client, error) {
 		parsedURL.Fragment != "" ||
 		(parsedURL.Path != "" && parsedURL.Path != "/") {
 
-		return nil, errors.New(
-			"invalid AI_SERVICE_URL",
-		)
+		return nil, errors.New("invalid AI_SERVICE_URL")
 	}
 
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 
-	// Internal service traffic should not use external proxies.
 	transport.Proxy = nil
 
 	return &Client{
@@ -64,7 +66,6 @@ func New(baseURL string) (*Client, error) {
 			Transport: transport,
 			Timeout:   healthTimeout,
 
-			// Do not follow unexpected redirects.
 			CheckRedirect: func(
 				req *http.Request,
 				via []*http.Request,
@@ -75,34 +76,41 @@ func New(baseURL string) (*Client, error) {
 	}, nil
 }
 
+// Close idle HTTP connections.
 func (c *Client) Close() {
 	c.httpClient.CloseIdleConnections()
 }
 
+// Check Python application health.
 func (c *Client) Health(
 	ctx context.Context,
 ) (*HealthResponse, error) {
 
-	// Construct HTTP request.
+	return c.checkStatus(ctx, "/health", "healthy")
+}
+
+// Common HTTP request and response validation.
+func (c *Client) checkStatus(
+	ctx context.Context,
+	path string,
+	expectedStatus string,
+) (*HealthResponse, error) {
+
 	request, err := http.NewRequestWithContext(
 		ctx,
 		http.MethodGet,
-		c.baseURL+"/health",
+		c.baseURL+path,
 		nil,
 	)
 
 	if err != nil {
 		return nil, errors.New(
-			"failed to create AI health request",
+			"failed to create AI service request",
 		)
 	}
 
-	request.Header.Set(
-		"Accept",
-		"application/json",
-	)
+	request.Header.Set("Accept", "application/json")
 
-	// Execute HTTP request.
 	response, err := c.httpClient.Do(request)
 
 	if err != nil {
@@ -113,14 +121,12 @@ func (c *Client) Health(
 
 	defer response.Body.Close()
 
-	// Validate HTTP status.
 	if response.StatusCode != http.StatusOK {
 		return nil, errors.New(
 			"AI service returned unsuccessful status",
 		)
 	}
 
-	// Limit response body size.
 	body, err := io.ReadAll(
 		io.LimitReader(
 			response.Body,
@@ -140,30 +146,55 @@ func (c *Client) Health(
 		)
 	}
 
-	// Decode JSON response.
 	var health HealthResponse
 
 	if err := json.Unmarshal(body, &health); err != nil {
 		return nil, errors.New(
-			"invalid AI service health response",
+			"invalid AI service response",
 		)
 	}
 
-	// Validate service identity and health.
-	if health.Status != "healthy" ||
+	if health.Status != expectedStatus ||
 		health.Service != "codementor-ai-service" {
 
 		return nil, errors.New(
-			"AI service is unhealthy or unexpected",
+			"AI service status or identity is unexpected",
 		)
 	}
 
 	return &health, nil
 }
 
+// Verify Python application liveness.
 func (c *Client) Ping(ctx context.Context) error {
 
 	_, err := c.Health(ctx)
 
 	return err
+}
+
+// Verify Python service and its database readiness.
+func (c *Client) ReadyPing(
+	ctx context.Context,
+) error {
+
+	response, err := c.checkStatus(
+		ctx,
+		"/ready",
+		"ready",
+	)
+
+	if err != nil {
+		return err
+	}
+
+	database, exists := response.Dependencies["postgresql"]
+
+	if !exists || database.Status != "up" {
+		return errors.New(
+			"AI database dependency is unavailable",
+		)
+	}
+
+	return nil
 }
