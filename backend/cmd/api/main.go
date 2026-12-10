@@ -21,6 +21,7 @@ import (
 	"github.com/sashank33v/codementor-ai/backend/internal/config"
 	"github.com/sashank33v/codementor-ai/backend/internal/database"
 	"github.com/sashank33v/codementor-ai/backend/internal/execution"
+	"github.com/sashank33v/codementor-ai/backend/internal/review"
 	"github.com/sashank33v/codementor-ai/backend/internal/routes"
 )
 
@@ -181,6 +182,9 @@ func run() error {
 		}
 		c.JSON(http.StatusOK, status)
 	})
+
+	// F6: authenticated AI reviews; optional execution uses the existing trusted-local runner.
+	review.NewAPI(pool, llmClient, runner).RegisterRoutes(router, tokenManager)
 
 	// 8. Configure HTTP server.
 	server := &http.Server{
