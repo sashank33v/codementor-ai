@@ -30,7 +30,8 @@ DECLARE
         'github_activity',
         'github_publish_jobs',
         'auth_sessions',
-        'auth_refresh_tokens'
+        'auth_refresh_tokens',
+        'llm_usage_attempts'
     ];
 
     actual_tables TEXT[];
@@ -78,7 +79,7 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'PASS: All 28 database tables verified';
+        'PASS: All 29 database tables verified';
 
 
     -- TEST 3: Verify migration history.
@@ -91,8 +92,8 @@ BEGIN
     WHERE is_applied = TRUE;
 
     IF applied_versions IS DISTINCT FROM
-        ARRAY[0,1,2,3,4,5,6,7]::BIGINT[]
-        OR (SELECT COUNT(*) FROM goose_db_version) <> 8
+        ARRAY[0,1,2,3,4,5,6,7,8]::BIGINT[]
+        OR (SELECT COUNT(*) FROM goose_db_version) <> 9
     THEN
         RAISE EXCEPTION
             'Incorrect migration history: %',
@@ -100,7 +101,7 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'PASS: Migration versions 1 through 7';
+        'PASS: Migration versions 1 through 8';
 
 
     -- TEST 4: Verify constraints and indexes.
