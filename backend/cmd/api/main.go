@@ -146,6 +146,28 @@ func run() error {
 	}
 	execution.NewAPI(pool, runner).RegisterRoutes(router, tokenManager)
 
+	// LLM status is protected; generation remains server-to-server.
+	var llmClient *ai.LLMClient
+	if secret := os.Getenv("LLM_INTERNAL_TOKEN"); secret != "" {
+		llmClient, err = ai.NewLLM(cfg.AIServiceURL, secret)
+		if err != nil {
+			return fmt.Errorf("LLM client configuration failed: %w", err)
+		}
+		defer llmClient.Close()
+	}
+	router.GET("/api/v1/llm/status", auth.RequireAuth(pool, tokenManager), func(c *gin.Context) {
+		if llmClient == nil {
+			c.JSON(http.StatusOK, gin.H{"status": "disabled", "providers": []string{}})
+			return
+		}
+		status, err := llmClient.Status(c.Request.Context())
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "LLM service unavailable"})
+			return
+		}
+		c.JSON(http.StatusOK, status)
+	})
+
 	// 8. Configure HTTP server.
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
