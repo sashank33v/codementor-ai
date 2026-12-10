@@ -1,5 +1,5 @@
 from .models import LLMError
-from .prompts import PROMPT_VERSION
+from .prompts import prompt_version
 
 
 class Ledger:
@@ -21,7 +21,7 @@ class Ledger:
                         (request_id, attempt_number, user_id, task, prompt_version, provider, model,
                          input_bytes, context_bytes, system_bytes, max_output_tokens)
                         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)""",
-                        request_id, attempt, req.user_id, req.task, PROMPT_VERSION, provider.name, provider.model,
+                        request_id, attempt, req.user_id, req.task, prompt_version(req), provider.name, provider.model,
                         len(req.user_input.encode()), len(req.context.encode()), len(system.encode()), req.max_output_tokens)
         except LLMError:
             raise

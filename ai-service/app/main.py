@@ -11,6 +11,8 @@ from app.core.database import open_pool, close_pool
 from app.llm.routes import router as llm_router
 from app.llm.service import LLMService
 from app.llm.settings import load_llm_settings
+from app.rag.routes import router as rag_router
+from app.rag.service import RAGService
 
 
 logger = logging.getLogger("uvicorn.error")
@@ -35,6 +37,7 @@ async def lifespan(application: FastAPI):
     try:
 
         application.state.llm = LLMService(load_llm_settings(), pool)
+        application.state.rag = RAGService(pool, application.state.llm)
         # Application serves requests here.
         yield
 
@@ -72,6 +75,7 @@ def create_app() -> FastAPI:
     application.include_router(health_router)
     application.include_router(readiness_router)
     application.include_router(llm_router)
+    application.include_router(rag_router)
 
     return application
 

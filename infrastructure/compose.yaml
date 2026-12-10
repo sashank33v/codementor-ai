@@ -92,6 +92,11 @@ services:
       OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://127.0.0.1:11434}
       OLLAMA_MODEL: ${OLLAMA_MODEL:-}
 
+      RAG_MODEL_DIR: /opt/codementor-rag
+
+    volumes:
+      - ../ai-service/models/f5:/opt/codementor-rag:ro
+
     ports:
       - "127.0.0.1:${AI_SERVICE_PORT:-8000}:8000"
 

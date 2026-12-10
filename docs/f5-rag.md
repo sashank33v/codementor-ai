@@ -1,0 +1,23 @@
+# F5 — Shared programming knowledge engine
+
+C047–C055: operator-controlled ingestion, parsing, chunking, local embeddings, pgvector, hybrid retrieval, reranking, grounding and evaluation.
+
+## Scope and permissions
+
+The bundled Go, Python and JavaScript starter notes are original generated material supplied for use in this project; the operator's installation is the approval to ingest them into the local shared corpus. The notes are **not verbatim official documentation** and the referenced official documentation links are further-reading references, not a blanket license to copy those sites. The source and citation URL points to the actual notes in this repository and becomes useful remotely once the files are committed and pushed. For other materials the operator must confirm the license, source identity, and redistribution rights separately before setting `approved: true`. Do not ingest private or user-specific data into this shared corpus. No network crawler or public upload endpoint is exposed. PDF extraction is text-only, does not OCR scans or reconstruct complex layout/tables; DOCX reads document body paragraphs, not all media/headers. Files must be trusted local inputs, not hostile uploads.
+
+## Model
+
+BAAI/bge-small-en-v1.5, MIT-licensed, 384 dimensions, 512-token maximum, pinned HF revision `5c38ec7c405ec4b44b94cc5a9bb96e735b38267a`. Official ONNX weights ~133 MB, verified against published SHA-256 `828e1496d7fabb79cfa4dcd84fa38625c0d3d21da474a00f08db0f559940cf35`. Tokenizer fetched from same immutable revision. CPU ONNX with CLS pooling and L2 normalization; query prefix from model card. Downloaded artifacts are gitignored and mounted read-only; no Torch or Ollama needed. English model; Telgish retrieval quality requires additional evaluation. Source: https://huggingface.co/BAAI/bge-small-en-v1.5
+
+## Pipeline
+
+Parse headings/pages, chunk within 340 model tokens with up to 45 overlap tokens, hash document/chunk content, embed locally, persist in a transaction; repeated ingestion preserves IDs; superseded revisions become inactive without deleting citation history. Long code fences/paragraphs may be split at line or character boundaries. Filter by language, embedding identity and approved active source/document. Exact filtered cosine search and PostgreSQL full-text search use 24 candidates each; reciprocal rank fusion, heuristic similarity/term gate and exact-content deduplication select up to 6. Existing HNSW index is retained but intentionally not used for approximate retrieval in this small corpus; migration 9 adds a GIN full-text index and allows the RAG task in the existing token ledger. Tune thresholds, retrieval and ANN plans against a larger benchmark later.
+
+## API
+
+Internal service bearer credential from F4: GET `/internal/rag/status`, POST `/internal/rag/retrieve`, POST `/internal/rag/answer`. Retrieval request `{"query":"How does a mutex protect shared state?","language":"go","k":3}`. Answer request additionally accepts `explanation_language` and trusted `user_id`. No evidence means `insufficient_context`, no provider call. LLM receives excerpts labeled `[S1]` etc.; every paragraph must cite a retrieved label, unknown/missing labels fail closed. Source excerpts/URLs are mapped by server rather than fabricated by LLM. Citation identity is not proof that all claims are entailed; semantic grounding/faithfulness evaluation remains needed. Internal callers must supply trusted user ID; Go client is reusable for subsequent review/mentor features. JWT-protected Go GET `/api/v1/rag/status` exposes only status. No public generation endpoint yet. `review_citations` persistence is deferred to F6 where reviews and findings exist. RAG provider calls use configured Gemini/Groq chain and F4 usage budgets; `task=rag_answer`, `prompt_version=f5-rag-v1`.
+
+## Ingestion and evaluation
+
+Run `docker compose exec -T ai-service python -m app.rag.ingest` from infrastructure to re-ingest bundled notes. For more trusted local content use a directory with a manifest similar to the bundled manifest and local files, mounted read-only into a one-shot AI container; e.g. `docker compose run --rm --no-deps -v /absolute/trusted-folder:/approved:ro --entrypoint python ai-service -m app.rag.ingest /approved/manifest.json`. No automatic license discovery. Keep source approval manual. The initial evaluation checks one query each in Go/Python/JavaScript, reports recall@3 against expected heading, validates language filters, citation identity and no-evidence behavior. It is a smoke benchmark, not a comprehensive quality score. Real provider inference opt-in `--live` consumes quota. Dependency installation/download and target-machine verification are required.

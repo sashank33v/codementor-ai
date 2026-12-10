@@ -6,7 +6,7 @@ from uuid import uuid4
 import httpx
 from pydantic import ValidationError
 from .models import Answer, LLMError, Usage
-from .prompts import PROMPT_VERSION, build_prompt
+from .prompts import prompt_version, build_prompt
 from .providers import generate
 from .ledger import Ledger
 
@@ -74,7 +74,7 @@ class LLMService:
                     await self.ledger.finish(request_id, number, "success", None, usage, latency)
                     attempts.append({"provider": provider.name, "model": provider.model, "status": "success", "usage": asdict(usage), "latency_ms": latency})
                     return {"request_id": str(request_id), "provider": provider.name, "model": provider.model,
-                            "prompt_version": PROMPT_VERSION, "text": result.text if structured is None else None,
+                            "prompt_version": prompt_version(req), "text": result.text if structured is None else None,
                             "structured": structured, "usage": asdict(usage), "attempts": attempts,
                             "known_total_tokens": sum(a["usage"]["total_tokens"] or 0 for a in attempts),
                             "usage_complete": all(a["usage"]["total_tokens"] is not None for a in attempts)}

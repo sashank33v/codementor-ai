@@ -6,7 +6,7 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 class Generation(BaseModel):
     model_config = ConfigDict(extra="forbid", strict=True)
-    task: Literal["explain", "probe"]
+    task: Literal["explain", "probe", "rag_answer"]
     user_input: str = Field(min_length=1, max_length=16000)
     context: str = Field(default="", max_length=32000)
     explanation_language: Literal["english", "telgish"] = "english"

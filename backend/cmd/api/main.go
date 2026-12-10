@@ -168,6 +168,20 @@ func run() error {
 		c.JSON(http.StatusOK, status)
 	})
 
+	// RAG status is authenticated; retrieval and generation remain internal.
+	router.GET("/api/v1/rag/status", auth.RequireAuth(pool, tokenManager), func(c *gin.Context) {
+		if llmClient == nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "RAG service unavailable"})
+			return
+		}
+		status, err := llmClient.RAGStatus(c.Request.Context())
+		if err != nil {
+			c.JSON(http.StatusServiceUnavailable, gin.H{"error": "RAG service unavailable"})
+			return
+		}
+		c.JSON(http.StatusOK, status)
+	})
+
 	// 8. Configure HTTP server.
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
