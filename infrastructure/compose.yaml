@@ -1,6 +1,18 @@
 name: codementor-ai
 
+# Shared application database configuration.
+x-db-environment: &db-environment
+  APP_ENV: production
+  DATABASE_URL: "postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD:?Database password required}@postgres:5432/${POSTGRES_DB}?sslmode=disable"
+
+# Reusable Go image build configuration.
+x-backend-build: &backend-build
+  context: ../backend
+  dockerfile: Dockerfile
+
 services:
+
+  # PostgreSQL and pgvector database.
   postgres:
     image: pgvector/pgvector:pg16
 
@@ -26,6 +38,128 @@ services:
       timeout: 5s
       retries: 10
       start_period: 10s
+
+
+  # One-time database migration job.
+  migrate:
+    image: codementor-migrate:dev
+
+    build: *backend-build
+
+    restart: "no"
+
+    environment:
+      <<: *db-environment
+
+    entrypoint:
+      - /usr/local/bin/migrate
+
+    command:
+      - up
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+
+  # Python FastAPI AI service.
+  ai-service:
+    image: codementor-ai-service:dev
+
+    build:
+      context: ../ai-service
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    environment:
+      <<: *db-environment
+
+    ports:
+      - "127.0.0.1:${AI_SERVICE_PORT:-8000}:8000"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/ready', timeout=3).close()"
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+    stop_grace_period: 20s
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
+
+  # Go Gin backend.
+  backend:
+    image: codementor-backend:dev
+
+    build: *backend-build
+
+    restart: unless-stopped
+
+    environment:
+      <<: *db-environment
+
+      PORT: "8080"
+      AI_SERVICE_URL: http://ai-service:8000
+
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8080}:8080"
+
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+      migrate:
+        condition: service_completed_successfully
+
+      ai-service:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - curl
+        - --fail
+        - --silent
+        - --max-time
+        - "4"
+        - http://127.0.0.1:8080/api/v1/ready
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+    stop_grace_period: 20s
+
+    cap_drop:
+      - ALL
+
+    security_opt:
+      - no-new-privileges:true
+
 
 volumes:
   postgres_data:
