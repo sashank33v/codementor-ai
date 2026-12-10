@@ -66,3 +66,6 @@ logs/
 .DS_Store
 Thumbs.db
 *.swp
+
+# Local downloaded F5 model artifacts
+/ai-service/models/f5/
