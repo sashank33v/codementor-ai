@@ -19,6 +19,12 @@ async def main():
             base='/api/v1/practice/sessions'
             async def expect(method,path,status,headers=None,body=None):
                 r=await c.request(method,path,headers=headers,json=body)
+                if r.status_code==429 and method=='POST' and path in ('/api/v1/auth/register','/api/v1/auth/login'):
+                    delay=r.headers.get('Retry-After','')
+                    if delay.isdecimal() and 1<=int(delay)<=60:
+                        print(f'Auth rate limit reached; respecting Retry-After ({delay}s)',flush=True)
+                        await asyncio.sleep(int(delay)+1)
+                        r=await c.request(method,path,headers=headers,json=body)
                 if r.status_code!=status:
                     # Only display sanitized error codes, never bodies with code or secrets.
                     raise RuntimeError(f'{method} {path.split("/")[-1]} expected {status}, got {r.status_code}: {r.json().get("error","unknown")}')
@@ -38,12 +44,9 @@ async def main():
             if not live:
                 print('SKIPPED: real question generation and practice execution (--live required)',flush=True)
                 return
-            # Generate a real F7 question. Retry ONLY rejected model candidates, max twice.
+            # Backend handles at most one candidate repair; no smoke-test retries.
             req={'language':'python','topic':'sum_multiples','difficulty':'easy','consent_external_ai':True}
-            for attempt in range(2):
-                r=await c.post('/api/v1/questions/generate',headers=h,json=req)
-                if r.status_code!=502 or r.json().get('error')!='invalid_generated_question' or attempt==1:break
-                print('F7 candidate rejected safely; retrying once',flush=True)
+            r=await c.post('/api/v1/questions/generate',headers=h,json=req)
             if r.status_code!=201:raise RuntimeError(f'F7 prerequisite failed: HTTP {r.status_code}, {r.json().get("error")}')
             question=r.json();qid=UUID(question['id']);assert question['status']=='validated' and len(question['examples'])==2 and question['hidden_case_count']==3
             # Independent solution written for canonical contract; no access to the model reference solution.

@@ -45,7 +45,7 @@ async def main():
                 for forbidden in ['reference_solution','source_code','generation_metadata','llm_request_id','test_cases']:
                     assert forbidden not in q
                 saved=await pool.fetchrow('SELECT status, fingerprint, llm_request_id, generation_metadata FROM questions WHERE id=$1 AND requested_by=$2',qid,user)
-                assert saved['status']=='validated';meta=json.loads(saved['generation_metadata']);assert meta['tests_passed']==5 and meta['oracle_generated_hidden']==2
+                assert saved['status']=='validated';meta=json.loads(saved['generation_metadata']);assert meta['tests_passed']==5 and meta['oracle_generated_hidden']==3 and meta['case_generation']=='server_oracle_v2'
                 assert await pool.fetchval('SELECT is_verified FROM question_reference_solutions WHERE question_id=$1',qid)
                 cases=await pool.fetch('SELECT input_data,expected_output,is_hidden FROM question_test_cases WHERE question_id=$1 ORDER BY case_number',qid)
                 assert len(cases)==5 and sum(x['is_hidden'] for x in cases)==3
@@ -54,7 +54,7 @@ async def main():
                 for tc in cases:
                     numbers=list(map(int,tc['input_data'].split()));assert numbers[0]==len(numbers)-1
                     assert str(sum(x for x in numbers[1:] if x%divisor==0))==tc['expected_output']
-                assert await pool.fetchval("SELECT count(*) FROM llm_usage_attempts WHERE request_id=$1 AND user_id=$2 AND task='question_generate' AND prompt_version='f7-question-v1' AND status='success'",saved['llm_request_id'],user)==1
+                assert await pool.fetchval("SELECT count(*) FROM llm_usage_attempts WHERE request_id=$1 AND user_id=$2 AND task='question_generate' AND prompt_version='f7-question-v2' AND status='success'",saved['llm_request_id'],user)==1
                 assert await pool.fetchval("SELECT count(*) FROM question_generation_attempts WHERE question_id=$1 AND status='completed'",qid)==1
                 assert (await c.get(base+'/'+str(qid),headers=other)).status_code==404
                 assert (await c.get(base,headers=other)).json()['questions']==[]

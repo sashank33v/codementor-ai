@@ -41,11 +41,15 @@ func TestQuestionStoreIntegration(t *testing.T) {
 	if _, _, e = a.reserve(ctx, user, r, top); !errors.Is(e, errBusy) {
 		t.Fatal("concurrent attempt accepted", e)
 	}
-	cand, cases, e := Parse(raw(fixture(c)), c)
+	cand, e := ParseReference("print(1)", c)
 	if e != nil {
 		t.Fatal(e)
 	}
-	gen := ai.GenerationResponse{RequestID: "ffffffff-ffff-4fff-8fff-ffffffffffff", Model: "mock", Provider: "gemini", PromptVersion: "f7-question-v1"}
+	cases, e := ServerCases(c)
+	if e != nil {
+		t.Fatal(e)
+	}
+	gen := ai.GenerationResponse{RequestID: "ffffffff-ffff-4fff-8fff-ffffffffffff", Model: "mock", Provider: "gemini", PromptVersion: "f7-question-v2"}
 	if _, e = a.publish(ctx, id, other, r, c, cand, cases, gen, nil); !errors.Is(e, pgx.ErrNoRows) {
 		t.Fatal("cross owner publication", e)
 	}

@@ -349,7 +349,7 @@ func BuildGeneration(r Request, c Contract, hits []ai.RAGHit, user string) (ai.G
 	if e != nil || len(data) > 24000 {
 		return ai.GenerationRequest{}, ErrInvalid
 	}
-	return ai.GenerationRequest{Task: "question_generate", UserInput: "Create a coding question candidate for the exact supplied contract.", Context: string(data), ExplanationLanguage: "english", Output: "json", MaxOutputTokens: 2048, UserID: user}, nil
+	return ai.GenerationRequest{Task: "question_generate", UserInput: "Write only the standalone reference program for the exact supplied contract.", Context: string(data), ExplanationLanguage: "english", Output: "json", MaxOutputTokens: 2048, UserID: user}, nil
 }
 func ValidateReference(ctx context.Context, runner execution.Runner, language string, cand Candidate, cases []execution.TestCase) error {
 	if runner == nil || len(cases) != 5 {

@@ -6,9 +6,9 @@ from app.llm.prompts import build_prompt, prompt_version
 def test_question_generation_prompt_contract():
     req = Generation(task='question_generate', user_input='Generate a question', context='{"contract":"untrusted data"}', output='json')
     system, user = build_prompt(req)
-    assert prompt_version(req) == 'f7-question-v1'
-    assert 'exactly three distinct' in system and 'reference_solution' in system
-    assert 'independently calculates' in system and 'untrusted data' in system
+    assert prompt_version(req) == 'f7-question-v2'
+    assert 'raw executable source code' in system and 'No title, test cases, expected outputs' in system
+    assert 'independently generates all five tests' in system and 'untrusted data' in system
     assert 'exactly one key' in system
     assert json.loads(user)['context'] == req.context
 

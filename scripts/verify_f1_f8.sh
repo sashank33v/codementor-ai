@@ -54,26 +54,8 @@ wait_auth
 run F5_RAG smoke verify_f5.py -e F5_REAL_SMOKE="$LIVE"
 wait_auth
 run F6_REVIEW smoke verify_f6.py -e F6_REAL_SMOKE="$LIVE" -e F6_VERIFY_FIX="$LIVE"
-# F7 original smoke script may reject a validly failed candidate. Add a single bounded retry in memory, without modifying source.
-f7_smoke(){
- python3 - "$ROOT/scripts/verify_f7.py" <<'PY' | "${COMPOSE[@]}" exec -T -e F7_REAL_SMOKE="$LIVE" -e F7_ALL_LANGUAGES="$LIVE" ai-service python -
-from pathlib import Path
-import sys
-s=Path(sys.argv[1]).read_text()
-old="                r=await c.post(base+'/generate',headers=auth,json=req)"
-new="""                for attempt in range(2):
-                    r=await c.post(base+'/generate',headers=auth,json=req)
-                    if r.status_code != 502 or r.json().get('error') != 'invalid_generated_question' or attempt == 1:
-                        break
-                    print('Candidate rejected safely; retrying once',flush=True)"""
-assert s.count(old)==1,'F7 test script anchor changed'
-s=s.replace(old,new,1)
-compile(s,'verify_f7_regression','exec')
-print(s)
-PY
-}
 wait_auth
-run F7_QUESTIONS f7_smoke
+run F7_QUESTIONS smoke verify_f7.py -e F7_REAL_SMOKE="$LIVE" -e F7_ALL_LANGUAGES="$LIVE"
 wait_auth
 run F8_PRACTICE smoke verify_f8.py -e F8_REAL_SMOKE="$LIVE"
 run FINAL_READINESS "${COMPOSE[@]}" exec -T backend curl -fsS --max-time 5 http://127.0.0.1:8080/api/v1/ready

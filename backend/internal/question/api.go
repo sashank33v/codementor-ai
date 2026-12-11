@@ -204,38 +204,66 @@ func (a *API) generate(c *gin.Context) {
 		stop(400, "context_budget_exceeded")
 		return
 	}
-	result, e := a.llm.Generate(ctx, gen)
+	cases, e := ServerCases(contract)
 	if e != nil {
-		if errors.Is(e, ai.ErrLLMBusy) {
-			stop(429, "llm_budget_or_capacity")
-		} else {
-			stop(503, "llm_unavailable")
+		stop(503, "server_case_generation_failed")
+		return
+	}
+	var result ai.GenerationResponse
+	var cand Candidate
+	// One bounded repair attempt for model defects only. The exact same
+	// server-owned cases remain private; never send their inputs or outputs.
+	for attempt := 1; attempt <= 2; attempt++ {
+		var active bool
+		if e = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM practice_sessions WHERE user_id=$1::text::uuid AND mode='strict' AND status='active' AND (expires_at IS NULL OR expires_at>now()))`, user.ID).Scan(&active); e != nil || active {
+			stop(409, "practice_state_changed")
+			return
 		}
-		return
-	}
-	if !uuidRE.MatchString(result.RequestID) || result.Structured == nil {
-		stop(502, "invalid_model_response")
-		return
-	}
-	rid = result.RequestID
-	cand, cases, e := Parse(result.Structured.Answer, contract)
-	if e != nil {
-		stop(502, "invalid_generated_question")
-		return
-	}
-	// Strict mode can change during a long provider call. Recheck before execution and publishing.
-	var active bool
-	if e = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM practice_sessions WHERE user_id=$1::text::uuid AND mode='strict' AND status='active' AND (expires_at IS NULL OR expires_at>now()))`, user.ID).Scan(&active); e != nil || active {
-		stop(409, "practice_state_changed")
-		return
-	}
-	if e = ValidateReference(ctx, a.runner, r.Language, cand, cases); e != nil {
-		if errors.Is(e, ErrReference) {
-			stop(502, "reference_solution_failed")
+		result, e = a.llm.Generate(ctx, gen)
+		if e != nil {
+			if errors.Is(e, ai.ErrLLMBusy) {
+				stop(429, "llm_budget_or_capacity")
+			} else {
+				stop(503, "llm_unavailable")
+			}
+			return
+		}
+		if !uuidRE.MatchString(result.RequestID) || result.Structured == nil || result.PromptVersion != "f7-question-v2" {
+			stop(502, "invalid_model_response")
+			return
+		}
+		rid = result.RequestID
+		// Log only bounded, server-controlled diagnostic labels; no model output or test data.
+		reason := ""
+		cand, e = ParseReference(result.Structured.Answer, contract)
+		if e != nil {
+			reason = "invalid_generated_question"
 		} else {
+			if e = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM practice_sessions WHERE user_id=$1::text::uuid AND mode='strict' AND status='active' AND (expires_at IS NULL OR expires_at>now()))`, user.ID).Scan(&active); e != nil || active {
+				stop(409, "practice_state_changed")
+				return
+			}
+			if e = ValidateReference(ctx, a.runner, r.Language, cand, cases); e != nil {
+				if !errors.Is(e, ErrReference) {
+					stop(503, "reference_validation_unavailable")
+					return
+				}
+				reason = "reference_solution_failed"
+			}
+		}
+		if reason == "" {
+			break
+		}
+		log.Printf("question reference rejected language=%s topic=%s attempt=%d reason=%s request_id=%s", r.Language, r.Topic, attempt, reason, rid)
+		if attempt == 2 {
+			stop(502, reason)
+			return
+		}
+		if ctx.Err() != nil {
 			stop(503, "reference_validation_unavailable")
+			return
 		}
-		return
+		gen.UserInput = "The prior candidate failed server validation. Write a fresh complete standalone reference program for the same exact contract. Check negative values, bounds, and input/output formatting. Return only code in the answer string."
 	}
 	qid, e := a.publish(ctx, id, user.ID, r, contract, cand, cases, result, hits)
 	if e != nil {
@@ -284,7 +312,7 @@ func (a *API) publish(ctx context.Context, attempt, user string, r Request, cont
 	for _, h := range hits {
 		ids = append(ids, h.ChunkID)
 	}
-	meta, e := json.Marshal(map[string]any{"contract_version": "f7-contract-v1", "ai_candidate_title": cand.Title, "parameter": contract.Parameter, "tests_passed": 5, "oracle_generated_hidden": 2, "validation_scope": "finite_tests_not_proof", "retrieved_chunk_ids": ids, "provider": result.Provider, "usage": result.Usage, "known_total_tokens": result.KnownTotalTokens, "usage_complete": result.UsageComplete, "prompt_version": result.PromptVersion})
+	meta, e := json.Marshal(map[string]any{"contract_version": "f7-contract-v1", "ai_candidate_title": cand.Title, "parameter": contract.Parameter, "tests_passed": 5, "oracle_generated_hidden": 3, "case_generation": "server_oracle_v2", "validation_scope": "finite_tests_not_proof", "retrieved_chunk_ids": ids, "provider": result.Provider, "usage": result.Usage, "known_total_tokens": result.KnownTotalTokens, "usage_complete": result.UsageComplete, "prompt_version": result.PromptVersion})
 	if e != nil {
 		return "", e
 	}
