@@ -14,5 +14,5 @@ def test_question_generation_prompt_contract():
 
 
 def test_existing_versions_preserved():
-    for task, version in [('probe','f4-v1'),('rag_answer','f5-rag-v1'),('code_review','f6-review-v1')]:
+    for task, version in [('probe','f4-v1'),('rag_answer','f5-rag-v1'),('code_review','f6-review-v2')]:
         assert prompt_version(Generation(task=task,user_input='x')) == version

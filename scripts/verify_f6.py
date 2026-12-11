@@ -42,12 +42,12 @@ async def main():
             r=await c.post(base,headers=auth,json=payload|{'consent_external_ai':True})
             if r.status_code!=201:raise RuntimeError(f'real review failed: HTTP {r.status_code}, {r.json().get("error")}, review_id={r.json().get("review_id")}')
             result=r.json();rid=result['id'];assert result['status']=='completed' and result['findings'] and result['suggestions'],result.get('status')
-            assert any(f['category']=='bug' for f in result['findings'])
+            assert any(f['category']=='bug' for f in result['findings']), {'reason': 'missing_bug_classification', 'provider': result['ai_provider'], 'categories': [f['category'] for f in result['findings']]}
             assert any(x['rule']=='python_mutable_default' for x in result['review_metadata']['static_signals'])
             assert result['citations'],'expected at least one retrieved evidence citation for known starter fixture'
             for citation in result['citations']:
                 assert await pool.fetchval('SELECT content FROM knowledge_chunks WHERE id=$1::text::uuid',citation['chunk_id'])==citation['quoted_excerpt']
-            ledger=await pool.fetchval("SELECT count(*) FROM llm_usage_attempts WHERE request_id=$1::text::uuid AND user_id=$2 AND task='code_review' AND prompt_version='f6-review-v1' AND status='success'",result['llm_request_id'],user)
+            ledger=await pool.fetchval("SELECT count(*) FROM llm_usage_attempts WHERE request_id=$1::text::uuid AND user_id=$2 AND task='code_review' AND prompt_version='f6-review-v2' AND status='success'",result['llm_request_id'],user)
             assert ledger==1
             assert (await c.get(base+'/'+rid,headers=other)).status_code==404
             assert (await c.get(base,headers=other)).json()['reviews']==[]
