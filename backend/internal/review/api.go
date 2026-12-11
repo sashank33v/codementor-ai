@@ -41,13 +41,35 @@ func NewAPI(pool *pgxpool.Pool, llm *ai.LLMClient, runner Runner) *API {
 func (a *API) RegisterRoutes(router *gin.Engine, tokens *auth.TokenManager) {
 	g := router.Group("/api/v1/reviews", auth.RequireAuth(a.pool, tokens))
 	g.POST("", a.create)
-	g.GET("", a.list)
-	g.GET("/:id", a.get)
+	g.GET("", a.blockStrictRead, a.list)
+	g.GET("/:id", a.blockStrictRead, a.get)
+}
+
+// During strict practice, past AI corrections are also unavailable through review APIs.
+func (a *API) blockStrictRead(c *gin.Context) {
+	u, ok := auth.CurrentUser(c)
+	if !ok {
+		c.AbortWithStatusJSON(401, gin.H{"error": "authentication required"})
+		return
+	}
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 3*time.Second)
+	defer cancel()
+	var active bool
+	if e := a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM practice_sessions WHERE user_id=$1::text::uuid AND mode='strict' AND status='active' AND expires_at>clock_timestamp())`, u.ID).Scan(&active); e != nil {
+		c.AbortWithStatusJSON(503, gin.H{"error": "practice state unavailable"})
+		return
+	}
+	if active {
+		c.AbortWithStatusJSON(409, gin.H{"error": "AI review history disabled during strict practice"})
+		return
+	}
+	c.Next()
 }
 func fail(c *gin.Context, code int, msg string) { c.JSON(code, gin.H{"error": msg}) }
 
 var uuidRE = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
 var errBudget = errors.New("review daily budget exceeded")
+var errStrictReview = errors.New("strict practice active")
 
 func (a *API) reserve(ctx context.Context, user string, r Request) (string, error) {
 	tx, e := a.pool.Begin(ctx)
@@ -58,6 +80,13 @@ func (a *API) reserve(ctx context.Context, user string, r Request) (string, erro
 	// Transaction-level user lock protects the rolling 24-hour review budget across instances.
 	if _, e = tx.Exec(ctx, `SELECT pg_advisory_xact_lock(741201885,hashtext($1))`, user); e != nil {
 		return "", e
+	}
+	var strict bool
+	if e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM practice_sessions WHERE user_id=$1::text::uuid AND mode='strict' AND status='active' AND expires_at>clock_timestamp())`, user).Scan(&strict); e != nil {
+		return "", e
+	}
+	if strict {
+		return "", errStrictReview
 	}
 	var count int
 	if e = tx.QueryRow(ctx, `SELECT count(*) FROM code_reviews WHERE user_id=$1::text::uuid AND created_at>now()-interval '24 hours'`, user).Scan(&count); e != nil {
@@ -149,6 +178,10 @@ func (a *API) create(c *gin.Context) {
 		return
 	}
 	id, e := a.reserve(ctx, user.ID, r)
+	if errors.Is(e, errStrictReview) {
+		fail(c, 409, "AI review disabled during strict practice")
+		return
+	}
 	if errors.Is(e, errBudget) {
 		fail(c, 429, "review daily budget exhausted")
 		return

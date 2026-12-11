@@ -85,6 +85,7 @@ func (a *API) RegisterRoutes(router *gin.Engine, tokens *auth.TokenManager) {
 	g.POST("/submissions", a.submit)
 	g.GET("/submissions/:id", a.getSubmission)
 	g.GET("/sessions/:id/submission", a.getSessionSubmission)
+	a.registerPractice(router, tokens)
 }
 func fail(c *gin.Context, status int, message string) { c.JSON(status, gin.H{"error": message}) }
 func engineError(c *gin.Context, err error) {

@@ -43,7 +43,7 @@ func (a *API) submit(c *gin.Context) {
 	}
 	lookup, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	var questionID, language string
-	err := a.pool.QueryRow(lookup, `SELECT q.id::text,l.slug FROM practice_sessions s JOIN questions q ON q.id=s.question_id AND q.requested_by=s.user_id JOIN programming_languages l ON l.id=q.language_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.mode='guided' AND s.status='active' AND (s.expires_at IS NULL OR s.expires_at>NOW()) AND q.status='validated' AND l.is_active`, req.SessionID, u.ID).Scan(&questionID, &language)
+	err := a.pool.QueryRow(lookup, `SELECT q.id::text,l.slug FROM practice_sessions s JOIN questions q ON q.id=s.question_id AND q.requested_by=s.user_id JOIN programming_languages l ON l.id=q.language_id WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.mode='guided' AND NOT s.f8_managed AND s.status='active' AND (s.expires_at IS NULL OR s.expires_at>NOW()) AND NOT EXISTS(SELECT 1 FROM practice_sessions guard_session WHERE guard_session.user_id=s.user_id AND guard_session.mode='strict' AND guard_session.status='active' AND guard_session.expires_at>clock_timestamp()) AND q.status='validated' AND l.is_active`, req.SessionID, u.ID).Scan(&questionID, &language)
 	if err != nil {
 		cancel()
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -98,7 +98,7 @@ func (a *API) submit(c *gin.Context) {
 		_ = tx.Rollback(cleanup)
 	}()
 	var claimed string
-	err = tx.QueryRow(save, `UPDATE practice_sessions s SET status='submitted',completed_at=NOW() WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.question_id=$3::uuid AND s.mode='guided' AND s.status='active' AND (s.expires_at IS NULL OR s.expires_at>clock_timestamp()) AND EXISTS (SELECT 1 FROM questions q WHERE q.id=s.question_id AND q.status='validated') RETURNING s.id::text`, req.SessionID, u.ID, questionID).Scan(&claimed)
+	err = tx.QueryRow(save, `UPDATE practice_sessions s SET status='submitted',completed_at=NOW() WHERE s.id=$1::uuid AND s.user_id=$2::uuid AND s.question_id=$3::uuid AND s.mode='guided' AND NOT s.f8_managed AND s.status='active' AND (s.expires_at IS NULL OR s.expires_at>clock_timestamp()) AND NOT EXISTS(SELECT 1 FROM practice_sessions guard_session WHERE guard_session.user_id=s.user_id AND guard_session.mode='strict' AND guard_session.status='active' AND guard_session.expires_at>clock_timestamp()) AND EXISTS (SELECT 1 FROM questions q WHERE q.id=s.question_id AND q.status='validated') RETURNING s.id::text`, req.SessionID, u.ID, questionID).Scan(&claimed)
 	if errors.Is(err, pgx.ErrNoRows) {
 		fail(c, 409, "practice session no longer eligible")
 		return
