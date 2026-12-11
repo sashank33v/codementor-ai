@@ -1,0 +1,24 @@
+# F7 — Dynamic, execution-validated question generation
+
+## Scope
+C067–C077. The initial release supports Python, Go, and JavaScript on the existing F3 trusted-local executor. Six server-owned problem families offer 58 parameter variants per language per owner. Difficulty is an instructional estimate. This is not unrestricted question synthesis: arbitrary problem specifications cannot be independently checked by these oracles. The provider creates a title, complete reference solution and three distinct example/test pairs; the server owns the public title, actual statement, constraints, formats, difficulty, parameter and expected results. The model-proposed title is stored only in private provenance metadata to prevent hidden-case leakage. Starter code remains empty (standalone stdin/stdout programs). RAG retrieval supplies optional topic evidence, with no claim of semantic entailment. The original corpus is small and may return no evidence for these topics. The canonical contract is sufficient to generate anyway if retrieval itself works.
+
+## Contract catalog
+| Topic | Difficulty | Parameter |
+|---|---|---|
+| sum_multiples | easy | divisor 2–9 |
+| count_above | easy | threshold −8 to 8 |
+| prefix_mod | medium | modulus 3–19 |
+| window_max | medium | window width 2–5 |
+| max_adjusted_subarray | hard | penalty 1–8 |
+| longest_step_run | hard | minimum step 1–4 |
+All inputs have 6–20 signed integers from −20 to 20. Output is one integer (or n remainders for prefix_mod). Exact F3 output normalization applies: CRLF normalized and one trailing newline ignored; no extra labels/spaces. The server verifies all three model outputs against deterministic Go oracles, then generates two additional randomized hidden cases independently. Two examples visible, three hidden. All five reference executions must pass. Finite case checks are not a proof of general correctness; no performance/complexity guarantee. Reject malformed JSON, duplicates, unknown fields, wrong oracle values, invalid inputs, failed executions. No silent publish on infrastructure failure. No automatic regeneration loop; a failed attempt counts against the budget. The same topic/parameter/language cannot be republished for the same user, even if AI title changes. A variant pool may be exhausted.
+
+## API
+All routes require JWT. `GET /api/v1/questions/topics` returns supported topics and availability (configuration only). `POST /api/v1/questions/generate` accepts `{"language":"python","topic":"sum_multiples","difficulty":"easy","consent_external_ai":true}`. `GET /api/v1/questions` returns newest 50 validated owned questions; `GET /api/v1/questions/:id` returns public statement and two visible examples only. Hidden inputs and reference solution are never serialized by F7. No question edit/delete/solution reveal endpoints. F8 will implement practice/session UI. Active strict sessions block generation; F8 must coordinate strict-session creation and other AI/execution routes to close cross-feature race windows. F7 does not enable global language capability flags.
+
+## Data and bounds
+Migration 11 adds generation metadata and request UUID on questions, task `question_generate` to existing ledger, and `question_generation_attempts` (30 total tables). Atomic transaction publishes validated question, five cases, verified reference and completed attempt. Attempt reservation uses DB advisory lock, 5 attempts per owner per rolling 24 hours, one active attempt per user, 10-minute stale-attempt recovery on next request, one in-process generation slot, seven-minute request deadline. Existing F4 provider daily budget still applies. Source inputs are server-owned contracts; do not send secrets in requests. Trusted-local F3 VM only; do not enable public execution until hardening. No new paid service, model download or environment variable. Keep `.env` files unchanged. The model call is subject to account quota and terms. Existing Go version in F3 VM is old. No distributed global scheduler; stale recovery is lazy, not a durable job system.
+
+## Apply and validate
+From repo root: `bash /path/to/package/complete.sh "$PWD" --live --all-languages`. `--live` tests one Python generation; add `--all-languages` for Go and JavaScript as well. Without `--live` no external inference or real reference execution occurs. For post-install test retry use `resume.sh` instead of reapplying conflicting changes. Review outputs and only then `commit.sh`. Do not commit secrets or downloaded models. Full Docker, PostgreSQL, migration and live provider/executor validation occurs on target host. Unit tests do not substitute for those validations. A nondeterministic model may return invalid candidates; rejection is intentional. Re-run after reviewing the error if necessary, rather than disabling validation.
