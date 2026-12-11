@@ -55,7 +55,7 @@ export class AuthClient {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (access) headers.Authorization = `Bearer ${access}`;
     let res: Response;
-    try { res = await this.fetcher('/api/v1' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', credentials: 'same-origin', redirect: 'error', ...(path.startsWith('/auth/') || path.startsWith('/progress/') || path === '/languages' || path.startsWith('/users/me') ? {signal: AbortSignal.timeout(path.startsWith('/auth/') ? 15000 : 20000)} : {}) }); }
+    try { res = await this.fetcher('/api/v1' + path, { method, headers, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store', credentials: 'same-origin', redirect: 'error', ...(path === '/execution/run' || /^\/reviews(?:\/|\?|$)/.test(path) || path.startsWith('/auth/') || path.startsWith('/progress/') || path === '/languages' || path.startsWith('/users/me') ? {signal: AbortSignal.timeout(path === '/execution/run' ? 65000 : path === '/reviews' && method === 'POST' ? 320000 : path.startsWith('/auth/') ? 15000 : 20000)} : {}) }); }
     catch { throw new ApiError(0, 'Cannot reach CodeMentor. Check the backend and try again.'); }
     if (!res.ok) {
       const data: unknown = await res.json().catch(() => null);

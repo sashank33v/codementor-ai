@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { FormEvent, MouseEvent, ReactNode } from 'react';
 import { ArrowRight, Eye, EyeOff, LogOut, Moon, Sun } from 'lucide-react';
 import { AuthClient, validateRegistration } from './lib/auth';
 import type { Language, Preferences, User } from './lib/auth';
 import type { Theme } from './lib/preferences';
 import { DashboardPage } from './dashboard';
+const EditorPage = lazy(()=>import('./editor-page'));
+const ReviewPage = lazy(()=>import('./review-page'));
 
 export function navigate(path: string, replace = false) {
   if (location.pathname + location.search === path && !location.hash) return;
@@ -73,6 +75,6 @@ function SettingsPage({ client, user }: { client: AuthClient; user: User }) {
 export function AccountShell({ client, user, path, theme, toggle }: {client:AuthClient; user:User; path:string; theme:Theme; toggle:()=>void}) {
   const [busy,setBusy]=useState(false); const lock=useRef(false);
   async function logout(){if(lock.current)return;lock.current=true;setBusy(true);await client.signOut();navigate('/login',true);}
-  return <><header className="header"><div className="nav shell account-nav"><BrandLink/><nav aria-label="Application navigation"><RouteLink to="/app" className={path==='/app'?'active-link':''}>Overview</RouteLink><RouteLink to="/app/settings" className={path==='/app/settings'?'active-link':''}>Settings</RouteLink></nav><div className="auth-nav-right"><ThemeButton theme={theme} toggle={toggle}/><button className="button secondary signout" disabled={busy} onClick={()=>void logout()}><LogOut size={17}/><span>{busy?'Signing out…':'Sign out'}</span></button></div></div></header>
-    {path==='/app/settings'?<SettingsPage client={client} user={user}/>:<DashboardPage key={user.id} client={client} user={user}/>}</>;
+  return <><header className="header"><div className="nav shell account-nav"><BrandLink/><nav aria-label="Application navigation"><RouteLink to="/app" className={path==='/app'?'active-link':''}>Overview</RouteLink><RouteLink to="/app/editor" className={path==='/app/editor'?'active-link':''}>Playground</RouteLink><RouteLink to="/app/review" className={path==='/app/review'?'active-link':''}>Code review</RouteLink><RouteLink to="/app/settings" className={path==='/app/settings'?'active-link':''}>Settings</RouteLink></nav><div className="auth-nav-right"><ThemeButton theme={theme} toggle={toggle}/><button className="button secondary signout" disabled={busy} onClick={()=>void logout()}><LogOut size={17}/><span>{busy?'Signing out…':'Sign out'}</span></button></div></div></header>
+    {path==='/app/editor'?<Suspense fallback={<main className="shell account-main"><p role="status">Loading code playground…</p></main>}><EditorPage key={user.id} client={client} user={user} theme={theme}/></Suspense>:path==='/app/review'?<Suspense fallback={<main className="shell account-main"><p role="status">Loading code review…</p></main>}><ReviewPage key={user.id} client={client} user={user}/></Suspense>:path==='/app/settings'?<SettingsPage client={client} user={user}/>:<DashboardPage key={user.id} client={client} user={user}/>}</>;
 }

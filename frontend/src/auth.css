@@ -8,3 +8,6 @@
 .password-group{display:flex;flex-direction:column;gap:8px}
 
 .account-email{display:grid;gap:8px;min-width:0;font-size:13px;font-weight:600}.account-email-value{padding:12px;background:var(--bg);border:1px solid var(--border);border-radius:9px;color:var(--muted);font-size:16px;font-weight:400;min-height:46px;overflow-wrap:anywhere;user-select:text}.password-toggle{width:44px;height:44px;top:1px;right:3px}.auth-form .password-field input{padding-right:52px}@media(max-width:580px){.auth-nav-right .icon-button,.account-nav .icon-button,.account-nav .signout,.auth-switch{min-height:44px}.account-nav .icon-button{min-width:44px}}
+
+/* Keep application top navigation usable as workspaces are added. */
+.account-nav nav{flex-wrap:wrap;gap:18px}.account-nav nav a{white-space:nowrap}@media(max-width:850px){.account-nav{flex-wrap:wrap;height:auto;padding-block:12px;gap:10px}.account-nav nav{order:3;width:100%;margin-left:0;gap:16px!important}.account-nav .auth-nav-right{margin-left:auto}}

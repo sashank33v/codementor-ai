@@ -83,13 +83,13 @@ function App() {
   const authPage=path==='/login'||path==='/register';
   const protectedPage=path==='/app'||path.startsWith('/app/');
   useEffect(()=>{if(session.status==='anonymous'&&protectedPage)navigate('/login',true);else if(session.status==='authenticated'&&authPage)navigate('/app',true);},[session.status,authPage,protectedPage]);
-  useEffect(()=>{document.title=path==='/'?'CodeMentor AI — Practice. Learn. Master.':`${path==='/login'?'Sign in':path==='/register'?'Create account':path==='/app/settings'?'Settings':'Workspace'} · CodeMentor AI`;},[path]);
+  useEffect(()=>{document.title=path==='/'?'CodeMentor AI — Practice. Learn. Master.':`${path==='/login'?'Sign in':path==='/register'?'Create account':path==='/app/settings'?'Settings':path==='/app/editor'?'Code playground':path==='/app/review'?'AI code review':'Workspace'} · CodeMentor AI`;},[path]);
   if(path==='/')return <Landing theme={theme} toggle={toggle} authenticated={session.status==='authenticated'}/>;
   if((authPage||protectedPage)&&session.status==='loading')return <main className="auth-shell"><p role="status">Checking your session…</p></main>;
   if(protectedPage&&session.status!=='authenticated')return <main className="auth-shell"><p role="status">Sign in required.</p><RouteLink to="/login">Sign in</RouteLink></main>;
   if(authPage&&session.status==='authenticated')return <main className="auth-shell"><p role="status">Opening your workspace…</p></main>;
   if(authPage)return <AuthPage key={path} mode={path==='/login'?'login':'register'} client={auth} theme={theme} toggle={toggle} notice={path==='/login'&&registeredEmail?'Account created. Sign in to continue.':session.notice} initialEmail={path==='/login'?registeredEmail:''} onRegistered={email=>{setRegisteredEmail(email);navigate('/login',true);}}/>;
-  if((path==='/app'||path==='/app/settings')&&session.user)return <AccountShell client={auth} user={session.user} path={path} theme={theme} toggle={toggle}/>;
+  if((path==='/app'||path==='/app/settings'||path==='/app/editor'||path==='/app/review')&&session.user)return <AccountShell client={auth} user={session.user} path={path} theme={theme} toggle={toggle}/>;
   return <main className="auth-shell"><h1>Page not found</h1><RouteLink className="button secondary" to="/">Return home</RouteLink></main>;
 }
 const root = document.getElementById('root');
