@@ -32,7 +32,8 @@ DECLARE
         'auth_sessions',
         'auth_refresh_tokens',
         'llm_usage_attempts',
-        'question_generation_attempts'
+        'question_generation_attempts',
+        'mentor_turns'
     ];
 
     actual_tables TEXT[];
@@ -80,7 +81,7 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'PASS: All 30 database tables verified';
+        'PASS: All 31 database tables verified';
 
 
     -- TEST 3: Verify migration history.
@@ -93,8 +94,8 @@ BEGIN
     WHERE is_applied = TRUE;
 
     IF applied_versions IS DISTINCT FROM
-        ARRAY[0,1,2,3,4,5,6,7,8,9,10,11,12]::BIGINT[]
-        OR (SELECT COUNT(*) FROM goose_db_version) <> 13
+        ARRAY[0,1,2,3,4,5,6,7,8,9,10,11,12,13]::BIGINT[]
+        OR (SELECT COUNT(*) FROM goose_db_version) <> 14
     THEN
         RAISE EXCEPTION
             'Incorrect migration history: %',
@@ -102,7 +103,7 @@ BEGIN
     END IF;
 
     RAISE NOTICE
-        'PASS: Migration versions 1 through 12';
+        'PASS: Migration versions 1 through 13';
 
 
     -- TEST 4: Verify constraints and indexes.
