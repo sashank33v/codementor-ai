@@ -22,6 +22,7 @@ func NewAPI(pool *pgxpool.Pool) *API { return &API{pool: pool} }
 func (a *API) RegisterRoutes(router *gin.Engine, tokens *auth.TokenManager) {
 	g := router.Group("/api/v1/progress", auth.RequireAuth(a.pool, tokens))
 	g.GET("/dashboard", a.dashboard)
+	g.GET("/heatmap", a.heatmap)
 	g.PATCH("/mistakes", a.updateMistake)
 }
 func (a *API) read(ctx context.Context, user string, f Filter) ([]byte, error) {

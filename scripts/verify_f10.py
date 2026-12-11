@@ -32,8 +32,17 @@ async def main():
                 r=await expect('POST','/api/v1/auth/login',200,body={'email':email,'password':pw})
                 return {'Authorization':'Bearer '+r['access_token']},await pool.fetchval('SELECT id FROM users WHERE email=$1',email)
             await expect('GET',base+'/dashboard',401)
+            await expect('GET',base+'/heatmap',401)
             await expect('PATCH',base+'/mistakes',401,body={})
             h,u=await account();other,v=await account()
+            async def heatmap(headers=h):
+                return await expect('GET',base+'/heatmap',200,headers)
+            hm=await heatmap()
+            assert hm['window']['days']==365 and hm['window']['timezone']=='UTC'
+            assert len(hm['daily'])==365 and all(x['activity_count']==x['level']==0 for x in hm['daily'])
+            assert all(x==0 for x in hm['summary'].values()),hm['summary']
+            for query in ['?user_id='+str(v),'?days=366','?language=python']:
+                await expect('GET',base+'/heatmap'+query,400,h)
             async def dashboard(headers=h,query=''):
                 return await expect('GET',base+'/dashboard'+query,200,headers)
             empty=await dashboard();assert empty['summary']['graded_attempts']==0 and empty['summary']['acceptance_rate'] is None
@@ -107,6 +116,7 @@ async def main():
             after=await dashboard();assert after['summary']['graded_attempts']==10 and after['summary']['accepted_attempts']==7 and after['summary']['unique_accepted_questions']==3
             strict=await expect('POST',practice,201,h,{'question_id':str(q),'mode':'strict','duration_minutes':5})
             await expect('GET',base+'/dashboard',409,h);await expect('PATCH',base+'/mistakes',409,h,key)
+            await expect('GET',base+'/heatmap',409,h)
             bad=await expect('POST',practice+'/'+strict['id']+'/submit',201,h,{'source_code':'print("wrong")'});assert bad['verdict']=='wrong_answer'
             after=await dashboard();m=next(m for m in after['mistakes'] if m['verdict']=='wrong_answer');assert m['occurrences']==3 and m['status']=='active',m
             assert after['summary']['graded_attempts']==11 and after['summary']['accepted_attempts']==7
@@ -116,6 +126,41 @@ async def main():
             print('PASS: actual F8 5/5 grading reflected immediately; strict guard, wrong-answer recurrence reopens notebook, repeated reads do not increment counters',flush=True)
             # Analytics must not infer new content: only the two injected ledger rows exist.
             assert await pool.fetchval('SELECT count(*) FROM llm_usage_attempts WHERE user_id=$1',u)==2
+            # Heatmap uses the same persisted facts, not new counters or provider calls.
+            from datetime import date, datetime, time, timezone
+            hm=await heatmap(); summary=hm['summary']
+            assert (summary['graded_attempts'],summary['accepted_attempts'],summary['completed_reviews'],summary['total_activity'])==(12,8,1,13),summary
+            assert (await heatmap(other))['summary']['total_activity']==1
+            assert 'PRIVATE_F10' not in json.dumps(hm)
+            today=date.fromisoformat(hm['window']['through'])
+            days={date.fromisoformat(x['day']):x for x in hm['daily']}
+            assert list(days)==[today-timedelta(days=n) for n in range(364,-1,-1)]
+            def historical(n):
+                return datetime.combine(today-timedelta(days=n),time(12),tzinfo=timezone.utc)
+            # Include exact oldest day; exclude older and future submissions.
+            await attempt(u,q,'guided','accepted',when=historical(364))
+            await attempt(u,q,'guided','accepted',when=historical(365))
+            await attempt(u,q,'guided','accepted',when=historical(-1))
+            # A three-day isolated streak and all four intensity levels.
+            for offset,count in [(10,1),(11,3),(12,7)]:
+                for _ in range(count): await attempt(u,q,'guided','wrong_answer',when=historical(offset))
+            for _ in range(4): await attempt(u,q,'guided','wrong_answer',when=historical(20))
+            hm=await heatmap(); rows=hm['daily']; summary=hm['summary']
+            assert (summary['graded_attempts'],summary['accepted_attempts'],summary['completed_reviews'],summary['total_activity'])==(28,9,1,29),summary
+            days={date.fromisoformat(x['day']):x for x in rows}
+            assert days[today-timedelta(days=364)]['activity_count']==1
+            for offset,level in [(10,1),(11,2),(12,4),(20,3)]: assert days[today-timedelta(days=offset)]['level']==level
+            assert all(x['activity_count']==x['attempts']+x['reviews'] and x['accepted']<=x['attempts'] for x in rows)
+            active={day for day,x in days.items() if x['activity_count']>0}
+            longest=run=0
+            for day in days:
+                run=run+1 if day in active else 0;longest=max(longest,run)
+            cursor=today if today in active else today-timedelta(days=1);current=0
+            while cursor in active: current+=1;cursor-=timedelta(days=1)
+            assert summary['active_days']==len(active) and summary['longest_streak']==longest>=3 and summary['current_streak']==current
+            assert (await heatmap())==hm
+            assert await pool.fetchval('SELECT count(*) FROM llm_usage_attempts WHERE user_id=$1',u)==2
+            print('PASS: CodeMentor heatmap: 365 UTC days, exact counts, zero-fill, owner isolation, streaks, levels, boundaries, strict guard and idempotent reads',flush=True)
     finally:
         for email in emails:
             await pool.execute('DELETE FROM llm_usage_attempts WHERE user_id=(SELECT id FROM users WHERE email=$1)',email)

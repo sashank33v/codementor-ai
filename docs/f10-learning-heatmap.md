@@ -1,0 +1,7 @@
+# CodeMentor learning activity heatmap (F10 extension)
+
+`GET /api/v1/progress/heatmap` (JWT required). No query parameters. HTTP 409 during active strict practice. No GitHub dependency, inference, new tables, or write operations.
+
+Returns exactly 365 consecutive UTC calendar dates, oldest first, ending today. The first and last dates are inclusive; future events are excluded. The UI should label the timezone UTC. Each completed F8-managed final submission counts once, including incorrect solutions; accepted attempts are a subset, not extra activity. Each completed AI review counts once. Infrastructure failures, unmanaged submissions, abandoned/expired sessions, login, page views, sample runs, GitHub activity and mentor turns do not count. A practice session and its submission are not counted twice. Results are derived from persisted owner-scoped rows, so repeated reads do not increase counts.
+
+Response: `window` (days, timezone, from, through), `summary` (total_activity, active_days, graded_attempts, accepted_attempts, completed_reviews, current_streak, longest_streak), and `daily` entries (day, attempts, accepted, reviews, activity_count, level). Levels: 0=no activity, 1=one, 2=2–3, 3=4–6, 4=7+. Current streak includes consecutive active dates ending today or yesterday (today has not ended); otherwise zero. Both streaks are bounded to the displayed 365 days. Frontend F12 must use real values and fill a GitHub-style calendar with date details, not GitHub data. This API is independent of the existing dashboard filters.
