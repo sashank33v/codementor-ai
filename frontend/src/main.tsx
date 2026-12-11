@@ -1,6 +1,6 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
-import { ArrowRight, BookOpen, Braces, ChartNoAxesCombined, GitPullRequest, Moon, CodeXml, Sparkles, Sun, Terminal } from 'lucide-react';
+import { ArrowRight, BookOpen, Braces, ChartNoAxesCombined, GitPullRequest, CodeXml, Sparkles, Terminal } from 'lucide-react';
 import '@fontsource/inter/400.css';
 import '@fontsource/inter/500.css';
 import '@fontsource/inter/600.css';
@@ -9,6 +9,9 @@ import '@fontsource/jetbrains-mono/400.css';
 import { parseTheme, THEME_KEY } from './lib/preferences';
 import type { Theme } from './lib/preferences';
 import './styles.css';
+import './auth.css';
+import { AuthClient } from './lib/auth';
+import { AccountShell, AuthPage, RouteLink, ThemeButton, navigate } from './auth-ui';
 
 function Brand() {
   return <a className="brand" href="#top" aria-label="CodeMentor AI home"><img src="/favicon.svg" alt="" width="36" height="36"/><span>CodeMentor<span className="accent"> AI</span></span></a>;
@@ -53,19 +56,41 @@ function FeatureShowcase() {
     </div>
   </section>;
 }
-function App() {
-  const [theme, setTheme] = useState<Theme>(() => { try { return parseTheme(localStorage.getItem(THEME_KEY)); } catch { return 'dark'; } });
-  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem(THEME_KEY, theme); } catch { /* storage may be disabled */ } }, [theme]);
+function Landing({theme,toggle,authenticated}: {theme:Theme;toggle:()=>void;authenticated:boolean}) {
   return <>
     <a href="#main" className="skip">Skip to content</a>
-    <header id="top" className="header"><div className="nav shell"><Brand/><nav aria-label="Public navigation"><a href="#features">Features</a><a href="#workflow">How it works</a></nav><button className="icon-button" aria-label={`Switch to ${theme === 'dark' ? 'light' : 'dark'} theme`} onClick={() => setTheme(t => t === 'dark' ? 'light' : 'dark')}>{theme === 'dark' ? <Sun size={19}/> : <Moon size={19}/>}</button><a className="button nav-action" href="#features">Explore <ArrowRight size={15}/></a></div></header>
+    <header id="top" className="header"><div className="nav shell"><Brand/><nav aria-label="Public navigation"><a href="#features">Features</a><a href="#workflow">How it works</a></nav><ThemeButton theme={theme} toggle={toggle}/>{authenticated?<RouteLink to="/app" className="button primary nav-auth-cta">Dashboard</RouteLink>:<><RouteLink to="/login" className="nav-signin">Sign in</RouteLink><RouteLink to="/register" className="button primary nav-auth-cta">Get started</RouteLink></>}</div></header>
     <main id="main" className="shell">
-      <section className="hero" aria-labelledby="hero-title"><div className="hero-copy"><span className="eyebrow hero-eyebrow"><span className="status-dot"/> PRACTICE. LEARN. MASTER.</span><h1 id="hero-title">Write code.<br/>Understand it.<br/><span className="accent">Get better.</span></h1><p>A focused space for coding practice, thoughtful AI feedback and measurable progress. Build real programming skills, one challenge at a time.</p><div className="hero-actions"><a className="button primary" href="#features">Explore the platform <ArrowRight size={18}/></a><a className="button secondary" href="#workflow">How it works</a></div><div className="languages"><Braces size={18}/><span>Python</span><span className="language-dot">·</span><span>Go</span><span className="language-dot">·</span><span>JavaScript</span></div></div><WorkspacePreview/></section>
+      <section className="hero" aria-labelledby="hero-title"><div className="hero-copy"><span className="eyebrow hero-eyebrow"><span className="status-dot"/> PRACTICE. LEARN. MASTER.</span><h1 id="hero-title">Write code.<br/>Understand it.<br/><span className="accent">Get better.</span></h1><p>A focused space for coding practice, thoughtful AI feedback and measurable progress. Build real programming skills, one challenge at a time.</p><div className="hero-actions"><RouteLink className="button primary" to={authenticated?'/app':'/register'}>{authenticated?'Open workspace':'Start learning'} <ArrowRight size={18}/></RouteLink><a className="button secondary" href="#workflow">How it works</a></div><div className="languages"><Braces size={18}/><span>Python</span><span className="language-dot">·</span><span>Go</span><span className="language-dot">·</span><span>JavaScript</span></div></div><WorkspacePreview/></section>
       <div className="value-strip" aria-label="Learning approach"><div><span className="value-index">01</span><span><strong>Write real code</strong><small>Practice with validated problems</small></span></div><div><span className="value-index">02</span><span><strong>Understand mistakes</strong><small>Get contextual feedback</small></span></div><div><span className="value-index">03</span><span><strong>Build consistency</strong><small>Track your own learning activity</small></span></div></div>
       <FeatureShowcase/>
-      <section id="workflow" className="section workflow" aria-labelledby="workflow-title"><div className="section-heading"><div><span className="eyebrow">YOUR LEARNING LOOP</span><h2 id="workflow-title">Practice with purpose.</h2></div><p>Keep the focus on learning, not on navigating tools.</p></div><div className="steps">{[['01','Choose a challenge','Pick a supported language, topic and difficulty.'],['02','Write and test','Work through the problem and test your approach.'],['03','Reflect and improve','Review feedback and track learning over time.']].map(([n,title,description])=><article key={n}><span className="step-number">{n}</span><h3>{title}</h3><p>{description}</p></article>)}</div><div className="closing"><div><span className="eyebrow">BUILD THE HABIT</span><h2>Small steps. Stronger skills.</h2><p>Make your next practice session count.</p></div><a className="button primary" href="#features">Explore the toolkit <ArrowRight size={17}/></a></div></section>
-    </main><footer className="shell footer"><Brand/><span>Practice. Learn. Master.</span><span>Preview release · sign-in and workspaces are next</span></footer>
+      <section id="workflow" className="section workflow" aria-labelledby="workflow-title"><div className="section-heading"><div><span className="eyebrow">YOUR LEARNING LOOP</span><h2 id="workflow-title">Practice with purpose.</h2></div><p>Keep the focus on learning, not on navigating tools.</p></div><div className="steps">{[['01','Choose a challenge','Pick a supported language, topic and difficulty.'],['02','Write and test','Work through the problem and test your approach.'],['03','Reflect and improve','Review feedback and track learning over time.']].map(([n,title,description])=><article key={n}><span className="step-number">{n}</span><h3>{title}</h3><p>{description}</p></article>)}</div><div className="closing"><div><span className="eyebrow">BUILD THE HABIT</span><h2>Small steps. Stronger skills.</h2><p>Make your next practice session count.</p></div><RouteLink className="button primary" to={authenticated?'/app':'/register'}>{authenticated?'Open workspace':'Create an account'} <ArrowRight size={17}/></RouteLink></div></section>
+    </main><footer className="shell footer"><Brand/><span>Practice. Learn. Master.</span><span>Built for focused learning</span></footer>
   </>;
+}
+let sessionStorageRef: Storage | null = null;
+try { sessionStorageRef = window.sessionStorage; } catch { /* private storage unavailable */ }
+const auth = new AuthClient(window.fetch.bind(window), sessionStorageRef);
+function App() {
+  const [theme,setTheme] = useState<Theme>(()=>{try{return parseTheme(localStorage.getItem(THEME_KEY));}catch{return 'dark';}});
+  useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem(THEME_KEY,theme);}catch{/* storage may be disabled */}},[theme]);
+  const toggle=()=>setTheme(t=>t==='dark'?'light':'dark');
+  const [path,setPath]=useState(location.pathname.replace(/\/$/,'')||'/');
+  const [registeredEmail,setRegisteredEmail]=useState('');
+  const session=useSyncExternalStore(auth.subscribe,auth.snapshot);
+  useEffect(()=>{const change=()=>setPath(location.pathname.replace(/\/$/,'')||'/');window.addEventListener('popstate',change);void auth.restore();return()=>window.removeEventListener('popstate',change);},[]);
+  useEffect(()=>{if(session.status==='authenticated')setRegisteredEmail('');},[session.status]);
+  const authPage=path==='/login'||path==='/register';
+  const protectedPage=path==='/app'||path.startsWith('/app/');
+  useEffect(()=>{if(session.status==='anonymous'&&protectedPage)navigate('/login',true);else if(session.status==='authenticated'&&authPage)navigate('/app',true);},[session.status,authPage,protectedPage]);
+  useEffect(()=>{document.title=path==='/'?'CodeMentor AI — Practice. Learn. Master.':`${path==='/login'?'Sign in':path==='/register'?'Create account':path==='/app/settings'?'Settings':'Workspace'} · CodeMentor AI`;},[path]);
+  if(path==='/')return <Landing theme={theme} toggle={toggle} authenticated={session.status==='authenticated'}/>;
+  if((authPage||protectedPage)&&session.status==='loading')return <main className="auth-shell"><p role="status">Checking your session…</p></main>;
+  if(protectedPage&&session.status!=='authenticated')return <main className="auth-shell"><p role="status">Sign in required.</p><RouteLink to="/login">Sign in</RouteLink></main>;
+  if(authPage&&session.status==='authenticated')return <main className="auth-shell"><p role="status">Opening your workspace…</p></main>;
+  if(authPage)return <AuthPage key={path} mode={path==='/login'?'login':'register'} client={auth} theme={theme} toggle={toggle} notice={path==='/login'&&registeredEmail?'Account created. Sign in to continue.':session.notice} initialEmail={path==='/login'?registeredEmail:''} onRegistered={email=>{setRegisteredEmail(email);navigate('/login',true);}}/>;
+  if((path==='/app'||path==='/app/settings')&&session.user)return <AccountShell client={auth} user={session.user} path={path} theme={theme} toggle={toggle}/>;
+  return <main className="auth-shell"><h1>Page not found</h1><RouteLink className="button secondary" to="/">Return home</RouteLink></main>;
 }
 const root = document.getElementById('root');
 if (!root) throw new Error('Missing application root');
