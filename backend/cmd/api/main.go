@@ -22,6 +22,7 @@ import (
 	"github.com/sashank33v/codementor-ai/backend/internal/database"
 	"github.com/sashank33v/codementor-ai/backend/internal/execution"
 	"github.com/sashank33v/codementor-ai/backend/internal/mentor"
+	"github.com/sashank33v/codementor-ai/backend/internal/progress"
 	"github.com/sashank33v/codementor-ai/backend/internal/question"
 	"github.com/sashank33v/codementor-ai/backend/internal/review"
 	"github.com/sashank33v/codementor-ai/backend/internal/routes"
@@ -191,6 +192,7 @@ func run() error {
 	// F7: generated questions are published only after oracle and execution validation.
 	question.NewAPI(pool, llmClient, runner).RegisterRoutes(router, tokenManager)
 	mentor.NewAPI(pool, llmClient).RegisterRoutes(router, tokenManager)
+	progress.NewAPI(pool).RegisterRoutes(router, tokenManager)
 
 	// 8. Configure HTTP server.
 	server := &http.Server{
