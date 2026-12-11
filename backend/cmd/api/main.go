@@ -21,6 +21,7 @@ import (
 	"github.com/sashank33v/codementor-ai/backend/internal/config"
 	"github.com/sashank33v/codementor-ai/backend/internal/database"
 	"github.com/sashank33v/codementor-ai/backend/internal/execution"
+	"github.com/sashank33v/codementor-ai/backend/internal/githubintegration"
 	"github.com/sashank33v/codementor-ai/backend/internal/mentor"
 	"github.com/sashank33v/codementor-ai/backend/internal/progress"
 	"github.com/sashank33v/codementor-ai/backend/internal/question"
@@ -193,6 +194,11 @@ func run() error {
 	question.NewAPI(pool, llmClient, runner).RegisterRoutes(router, tokenManager)
 	mentor.NewAPI(pool, llmClient).RegisterRoutes(router, tokenManager)
 	progress.NewAPI(pool).RegisterRoutes(router, tokenManager)
+	githubAPI, err := githubintegration.NewAPI(pool, os.Getenv("GITHUB_TOKEN_KEY"))
+	if err != nil {
+		return errors.New("GitHub token encryption configuration invalid")
+	}
+	githubAPI.RegisterRoutes(router, tokenManager)
 
 	// 8. Configure HTTP server.
 	server := &http.Server{

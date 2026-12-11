@@ -60,7 +60,7 @@ func (a *API) createPractice(ctx context.Context, user string, r practiceStart) 
 		return "", errPracticeConflict
 	}
 	if r.Mode == "strict" {
-		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM code_reviews WHERE user_id=$1::text::uuid AND status IN ('queued','running') AND created_at>clock_timestamp()-interval '10 minutes') OR EXISTS(SELECT 1 FROM question_generation_attempts WHERE user_id=$1::text::uuid AND status='started' AND created_at>clock_timestamp()-interval '10 minutes') OR EXISTS(SELECT 1 FROM mentor_turns WHERE user_id=$1::text::uuid AND status='started' AND created_at>clock_timestamp()-interval '3 minutes')`, user).Scan(&busy)
+		e = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM code_reviews WHERE user_id=$1::text::uuid AND status IN ('queued','running') AND created_at>clock_timestamp()-interval '10 minutes') OR EXISTS(SELECT 1 FROM question_generation_attempts WHERE user_id=$1::text::uuid AND status='started' AND created_at>clock_timestamp()-interval '10 minutes') OR EXISTS(SELECT 1 FROM mentor_turns WHERE user_id=$1::text::uuid AND status='started' AND created_at>clock_timestamp()-interval '3 minutes') OR EXISTS(SELECT 1 FROM github_publish_jobs WHERE user_id=$1::text::uuid AND status='running' AND updated_at>clock_timestamp()-interval '10 minutes')`, user).Scan(&busy)
 		if e != nil {
 			return "", e
 		}

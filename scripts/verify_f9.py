@@ -13,7 +13,7 @@ async def main():
     emails=[]
     try:
         assert await pool.fetchval('SELECT current_database()')=='codementor_ai'
-        assert await pool.fetchval("SELECT max(version_id) FROM goose_db_version WHERE is_applied")==13
+        assert await pool.fetchval("SELECT max(version_id) FROM goose_db_version WHERE is_applied") in (13,14)
         async with httpx.AsyncClient(base_url='http://backend:8080',timeout=130,trust_env=False) as c:
             base='/api/v1/mentor';practice='/api/v1/practice/sessions'
             async def expect(method,path,status,h=None,body=None):
