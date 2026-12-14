@@ -1,0 +1,26 @@
+[Unit]
+Description=CodeMentor v2 private gVisor rehearsal gateway (VM loopback only)
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=simple
+User=root
+Group=root
+UMask=0077
+EnvironmentFile=/etc/codementor-v2-private/cache.env
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/usr/bin/flock -n /run/lock/codementor-v2-poc.lock /usr/bin/python3 -B /opt/codementor-v2-private/private_gateway.py
+Restart=no
+TimeoutStopSec=65s
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+ReadWritePaths=/run/lock
+
+[Install]
+WantedBy=multi-user.target
