@@ -28,3 +28,66 @@
 .mentor-panel .mentor-composer textarea{min-height:72px}
 .mentor-panel .mentor-meta{display:block;margin-top:8px}
 @media(max-width:760px){.practice-library-filters{grid-template-columns:1fr}.practice-library-filters label:first-child{grid-column:auto}.practice-workspace .practice-tools .button{flex:1 1 100px;min-width:0}.practice-workspace .practice-timer strong{font-size:20px}.mentor-panel .mentor-thread{max-height:38vh}.mentor-panel .mentor-composer{gap:8px}.mentor-panel .mentor-history,.mentor-panel .mentor-settings,.mentor-panel .mentor-attachment{padding:8px}}
+
+/* F12 final: scoped workspace ergonomics. No changes to auth/consent semantics. */
+.account-nav .account-menu-toggle{display:none}
+@media(max-width:850px){
+ .header .account-nav{display:flex;align-items:center;gap:8px;min-height:64px;padding-block:10px}
+ .header .account-nav .account-menu-toggle{display:inline-flex;order:2;min-height:44px;padding:8px 11px;font-size:12px;margin-left:auto}
+ .header .account-nav .auth-nav-right{order:1;margin-left:auto}
+ .header .account-nav nav#account-menu{display:none;order:3;width:100%;margin:0;padding:4px 0;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px!important}
+ .header .account-nav nav#account-menu.account-menu-open{display:grid}
+ .header .account-nav .brand{min-width:0}
+ .header .account-nav .signout span{display:none}
+ .header .account-nav .signout{min-width:44px;justify-content:center}
+}
+.learning-main>.learning-heading>.practice-tools{min-width:0;max-width:100%}
+.learning-main>.learning-heading>.practice-tools .button{white-space:normal;min-width:0;min-height:44px;height:auto;text-align:center;overflow-wrap:anywhere;line-height:1.35}
+.practice-selected .practice-workspace{margin-top:12px}
+.practice-session .practice-workspace{padding:clamp(10px,1.6vw,20px)}
+.practice-session>.learning-heading p{max-width:65ch}
+.practice-session .practice-grid{grid-template-rows:auto auto;align-items:start}
+.practice-session .practice-problem{grid-row:1/3;max-height:calc(100dvh - 230px);min-height:240px;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.practice-session .practice-code{grid-column:2;grid-row:1}
+.practice-session .practice-results{grid-column:2;grid-row:2}
+.practice-session .practice-mentor{grid-column:1/-1}
+.practice-session .shared-editor-body{height:clamp(240px,43dvh,540px)}
+.practice-focus{width:calc(100% - 24px);max-width:none;padding:12px 0 20px}
+.practice-focus>.learning-heading{margin-bottom:4px}
+.practice-focus>.learning-heading .eyebrow,.practice-focus>.learning-heading p{display:none}
+.practice-focus>.learning-heading h1{font-size:24px;margin:0}
+.practice-workspace:fullscreen{width:100%;height:100%;max-width:none;overflow:auto;background:var(--bg);color:var(--text);padding:16px;margin:0;border:0;border-radius:0}
+.practice-workspace:fullscreen .practice-problem{max-height:calc(100dvh - 180px)}
+.practice-workspace:fullscreen .shared-editor-body{height:clamp(240px,54dvh,900px)}
+.practice-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px}
+.practice-metrics>div{display:grid;gap:5px;border:1px solid var(--border);background:var(--surface);border-radius:8px;padding:10px;min-width:0;overflow-wrap:anywhere}
+.practice-metrics strong{font-size:16px;font-variant-numeric:tabular-nums}
+.historical-code-note{padding:6px;line-height:1.6}
+.practice-terminal .practice-problem{grid-row:1/3}
+.practice-terminal .practice-results{grid-row:1}
+.practice-terminal .practice-code{grid-row:2}
+.mentor-panel .mentor-text{line-height:1.65;font-size:15px}
+.standalone-mentor{padding-block:clamp(18px,3vw,36px)}
+.standalone-mentor>.mentor-panel{display:flex;flex-direction:column;max-width:1100px;gap:0;min-width:0}
+.standalone-mentor .mentor-thread{flex:1 1 auto;min-height:112px;max-height:42dvh;overflow:auto;scrollbar-gutter:stable}
+.standalone-mentor .mentor-composer{flex:none;position:sticky;bottom:0;z-index:1;background:var(--surface);padding-bottom:4px}
+.diff-tools{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin:10px 0}
+.diff-tools small{color:var(--muted)}
+.review-compare pre,.review-excerpt{overflow:auto;scrollbar-gutter:stable;max-width:100%}
+.review-wrap pre .review-line code{white-space:pre-wrap;overflow-wrap:anywhere;min-width:0}
+.review-wrap pre .review-line{min-width:0;white-space:pre-wrap}
+@media(max-width:760px){
+ .learning-main>.learning-heading>.practice-tools{width:100%;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(145px,100%),1fr));gap:8px}
+ .learning-main>.learning-heading>.practice-tools .button{width:100%;padding:9px}
+ .practice-session .practice-problem{min-height:0;max-height:none;overflow:visible}
+ .practice-session .shared-editor-body{height:clamp(240px,42dvh,410px)}
+ .practice-session .practice-mobile-tabs{position:sticky;top:0;z-index:2;background:var(--surface);padding:5px 0}
+ .practice-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .practice-library-filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .practice-library-filters label:first-child{grid-column:1/-1}
+ .standalone-mentor .mentor-thread{max-height:40dvh;min-height:70px}
+ /* Do not pin a tall composer over the conversation on mobile/soft keyboards. */
+ .standalone-mentor .mentor-composer{position:static}
+ .mentor-panel .mentor-text{line-height:1.6}
+}
+@media(max-height:650px){.standalone-mentor .mentor-composer{position:static}}

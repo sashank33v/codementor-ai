@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {initialPracticeTab,resultMetrics} from '../src/lib/final-ui.ts';
+test('historical sessions always open results; active sessions open code',()=>{assert.equal(initialPracticeTab('active'),'code');for(const s of ['submitted','abandoned','expired'])assert.equal(initialPracticeTab(s),'results');});
+test('result metrics retain server counts and unknown values',()=>{assert.deepEqual(resultMetrics({status:'completed',passed:5,total:5,runtime_ms:29,memory_kb:3731}).map(x=>x.value),['5 / 5','29 ms','3731 KiB']);assert.deepEqual(resultMetrics({status:'failed',passed:0,total:0,runtime_ms:null,memory_kb:null}).map(x=>x.value),['Not assessed','Unavailable','Unavailable']);});
