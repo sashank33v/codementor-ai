@@ -77,6 +77,7 @@ services:
     environment:
       <<: *db-env
       PORT: "8080"
+      F13_METRICS_ENABLED: "true"
       AI_SERVICE_URL: http://ai-service:8000
       JWT_SECRET: ${F13_JWT_SECRET:?F13 staging JWT required}
       LLM_INTERNAL_TOKEN: ""

@@ -1,0 +1,159 @@
+{
+  "uid": "codementor-f13",
+  "title": "CodeMentor F13 Staging",
+  "schemaVersion": 39,
+  "version": 1,
+  "refresh": "10s",
+  "time": {
+    "from": "now-15m",
+    "to": "now"
+  },
+  "panels": [
+    {
+      "id": 1,
+      "title": "Requests / second",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "f13-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(codementor_http_requests_total[2m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "f13-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "5xx ratio",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "f13-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(codementor_http_requests_total{status=~\"5..\"}[2m])) / clamp_min(sum(rate(codementor_http_requests_total[2m])),0.001)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "f13-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "P95 latency (seconds)",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "f13-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95,sum by (le) (rate(codementor_http_request_duration_seconds_bucket[2m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "f13-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Requests by route",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "f13-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (route) (rate(codementor_http_requests_total[2m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "f13-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Backend scrape status",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "f13-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"codementor-backend\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "f13-prom"
+          }
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Sanitized backend request logs",
+      "type": "logs",
+      "datasource": {
+        "type": "loki",
+        "uid": "f13-loki"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "{service=\"codementor-backend\",environment=\"staging\"}"
+        }
+      ]
+    }
+  ]
+}

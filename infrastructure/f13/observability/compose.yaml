@@ -1,0 +1,65 @@
+name: codementor-f13-observability
+x-safety: &safety
+  security_opt: ["no-new-privileges:true"]
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+services:
+  prometheus:
+    <<: *safety
+    image: prom/prometheus:v3.17.0
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.path=/prometheus, --storage.tsdb.retention.time=24h, --storage.tsdb.retention.size=512MB]
+    ports: ["127.0.0.1:9190:9090"]
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./rules.yml:/etc/prometheus/rules.yml:ro
+      - ./rules-test.yml:/etc/prometheus/rules-test.yml:ro
+      - prometheus_data:/prometheus
+    networks: [monitor, staging]
+    mem_limit: 384m
+  alertmanager:
+    <<: *safety
+    image: prom/alertmanager:v0.35.1
+    command: [--config.file=/etc/alertmanager/alertmanager.yml, --storage.path=/alertmanager]
+    ports: ["127.0.0.1:9193:9093"]
+    volumes:
+      - ./alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+      - alert_data:/alertmanager
+    networks: [monitor]
+    mem_limit: 128m
+  loki:
+    <<: *safety
+    image: grafana/loki:3.7.11
+    command: [-config.file=/etc/loki/config.yml]
+    ports: ["127.0.0.1:9191:3100"]
+    volumes:
+      - ./loki.yml:/etc/loki/config.yml:ro
+      - loki_data:/loki
+    networks: [monitor]
+    mem_limit: 384m
+  grafana:
+    <<: *safety
+    image: grafana/grafana:13.4.0-ubuntu
+    ports: ["127.0.0.1:9192:3000"]
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${F13_GRAFANA_PASSWORD:?private monitoring password required}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+      GF_ANALYTICS_CHECK_FOR_UPDATES: "false"
+    volumes:
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - grafana_data:/var/lib/grafana
+    networks: [monitor]
+    mem_limit: 384m
+networks:
+  monitor: {}
+  staging:
+    external: true
+    name: codementor-f13-staging_private
+volumes:
+  prometheus_data: {}
+  alert_data: {}
+  loki_data: {}
+  grafana_data: {}

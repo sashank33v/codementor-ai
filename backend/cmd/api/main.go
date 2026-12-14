@@ -108,8 +108,17 @@ func run() error {
 		)
 	}
 
-	router.Use(gin.Logger())
+	var f13 *f13Metrics
+	if os.Getenv("F13_METRICS_ENABLED") == "true" {
+		f13 = newF13Metrics()
+		router.Use(f13.middleware)
+	} else {
+		router.Use(gin.Logger())
+	}
 	router.Use(gin.Recovery())
+	if f13 != nil {
+		router.GET("/metrics", f13.serve)
+	}
 	router.Use(auth.AuthRateLimit())
 
 	// 7. Inject actual dependency readiness checks.

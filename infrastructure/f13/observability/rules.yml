@@ -1,0 +1,18 @@
+groups:
+  - name: codementor-staging
+    rules:
+      - alert: CodeMentorBackendScrapeDown
+        expr: up{job="codementor-backend"} == 0
+        for: 30s
+        labels: {severity: critical}
+        annotations: {summary: "Staging backend metrics unavailable"}
+      - alert: CodeMentorHighHTTPErrorRate
+        expr: (sum(rate(codementor_http_requests_total{status=~"5.."}[2m])) / clamp_min(sum(rate(codementor_http_requests_total[2m])), 0.001) > 0.05) and (sum(increase(codementor_http_requests_total[2m])) >= 10)
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "Staging HTTP 5xx ratio exceeds 5%"}
+      - alert: CodeMentorHighHTTPLatency
+        expr: histogram_quantile(0.95, sum by (le) (rate(codementor_http_request_duration_seconds_bucket{route!="unmatched"}[2m]))) > 1
+        for: 1m
+        labels: {severity: warning}
+        annotations: {summary: "Staging HTTP p95 exceeds one second"}
