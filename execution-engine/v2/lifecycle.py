@@ -1,6 +1,7 @@
 """VM-local gVisor execution POC. Never expose this module directly to users."""
 import json
 import os
+import re
 import selectors
 import subprocess
 import threading
@@ -13,6 +14,10 @@ from worker import (LOCK, MAX_OUTPUT_BYTES, build_container_args, validate_reque
 DOCKER = ['/usr/bin/docker', '--host=unix:///var/run/docker.sock']
 ENV = {'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'HOME': '/root', 'LANG': 'C.UTF-8'}
 MAX_BINARY = 16 * 1024 * 1024
+# Trusted operator configuration only, never taken from a user execution request.
+GO_CACHE_IMAGE_ID = os.environ.get('CODEMENTOR_V2_GO_CACHE_IMAGE_ID', '')
+if GO_CACHE_IMAGE_ID and not re.fullmatch(r'sha256:[0-9a-f]{64}', GO_CACHE_IMAGE_ID):
+    raise RuntimeError('Invalid configured Go cache image ID')
 # Only trusted fixed scripts, never concatenate source or stdin into a shell command.
 RECEIVE = '''set -eu
 umask 077
@@ -22,6 +27,19 @@ head -c "$n" > "$1"
 [ "$(wc -c < "$1")" -eq "$n" ] || exit 125
 cat > /work/input
 '''
+# BusyBox head may consume bytes after the requested binary length on a pipe.
+# Use the receiver verified against the Alpine candidate. Other images are unchanged.
+GO_RECEIVE = RECEIVE.replace('head -c "$n" > "$1"', """blocks=$((n / 65536))
+remain=$((n % 65536))
+{
+    if [ "$blocks" -gt 0 ]; then
+        dd bs=65536 count="$blocks" iflag=fullblock 2>/dev/null
+    fi
+    if [ "$remain" -gt 0 ]; then
+        dd bs="$remain" count=1 iflag=fullblock 2>/dev/null
+    fi
+} > "$1"
+""".rstrip())
 SCRIPTS = {
     ('python', 'run'): RECEIVE + 'exec python -B /work/main.py < /work/input\n',
     ('javascript', 'run'): RECEIVE + 'exec node /work/main.js < /work/input\n',
@@ -59,7 +77,14 @@ def args_for(language, phase, job_id, memory_mb):
         prefix[tmp] = '/tmp:rw,noexec,nosuid,nodev,size=256m,mode=1777'
 
     # CPU rate is limited to one core; a separate cumulative CPU budget has not been validated.
-    return prefix + ['--entrypoint', '/bin/sh', image, '-c', SCRIPTS[(language, phase)],
+    script = SCRIPTS[(language, phase)]
+    if language == 'go' and GO_CACHE_IMAGE_ID:
+        image = GO_CACHE_IMAGE_ID
+        script = script.replace(RECEIVE, GO_RECEIVE, 1)
+        if phase == 'compile':
+            # Copy trusted image contents into this job's fresh tmpfs. No shared writable cache.
+            script = 'set -eu\ncp -R /opt/codementor-cache /work/.cache\n' + script
+    return prefix + ['--entrypoint', '/bin/sh', image, '-c', script,
                      'codementor', PATHS[(language, phase)]]
 
 
@@ -150,10 +175,15 @@ class Worker:
         runtime = json.loads(self.docker('info', '--format', '{{json .Runtimes}}'))
         if 'runsc' not in runtime:
             raise EngineUnavailable('runsc unavailable')
-        for cfg in LOCK['images'].values():
-            platform = self.docker('image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', cfg['image']).decode().strip()
+        for language, cfg in LOCK['images'].items():
+            image = GO_CACHE_IMAGE_ID if language == 'go' and GO_CACHE_IMAGE_ID else cfg['image']
+            platform = self.docker('image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', image).decode().strip()
             if platform != LOCK['platform']:
                 raise EngineUnavailable('image platform mismatch')
+            if language == 'go' and GO_CACHE_IMAGE_ID:
+                actual = self.docker('image', 'inspect', '--format', '{{.Id}}', image).decode().strip()
+                if actual != GO_CACHE_IMAGE_ID:
+                    raise EngineUnavailable('configured Go cache image identity mismatch')
 
     def phase(self, language, phase, job, source, stdin, timeout_ms, memory_mb):
         if self.broken.is_set():

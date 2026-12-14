@@ -1,0 +1,9 @@
+FROM golang@sha256:73ccbb50bd7aee45389a12248d61e76f144a841429551fd6208201b535b09868
+RUN apk upgrade --no-cache
+# Trusted stdlib-only build. No user source, credentials or shared writable cache.
+ENV CGO_ENABLED=0 GOMAXPROCS=2 GOPROXY=off GOSUMDB=off GOTOOLCHAIN=local
+RUN mkdir -p /opt/codementor-cache && \
+    GOCACHE=/opt/codementor-cache go build -p=2 fmt bufio strings strconv sort math encoding/json && \
+    du -sk /opt/codementor-cache && \
+    test "$(du -sk /opt/codementor-cache | cut -f1)" -le 98304 && \
+    chmod -R a+rX /opt/codementor-cache
