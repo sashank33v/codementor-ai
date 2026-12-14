@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "include": ["/api", "/api/*", "/internal", "/internal/*", "/metrics", "/metrics/*", "/docs", "/docs/*", "/redoc", "/redoc/*", "/openapi.json"],
+  "exclude": []
+}
