@@ -210,8 +210,12 @@ func run() error {
 	githubAPI.RegisterRoutes(router, tokenManager)
 
 	// 8. Configure HTTP server.
+	addr, err := f13ListenAddress(os.Getenv("HTTP_BIND_HOST"), cfg.Port)
+	if err != nil {
+		return err
+	}
 	server := &http.Server{
-		Addr:              ":" + cfg.Port,
+		Addr:              addr,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,

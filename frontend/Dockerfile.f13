@@ -7,6 +7,7 @@ COPY . .
 RUN npm run check
 
 FROM nginx:stable-alpine
+RUN apk upgrade --no-cache
 COPY --from=build /src/dist/ /usr/share/nginx/html/
 COPY nginx.f13.conf /etc/nginx/codementor.conf
 USER 101:101
