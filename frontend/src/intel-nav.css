@@ -1,0 +1,4 @@
+/* Keep all eight routes available without growing the mobile header to three rows. */
+.account-nav nav{gap:clamp(8px,1.1vw,18px)}
+@media(max-width:1200px){.account-nav{flex-wrap:wrap;height:auto;padding-block:12px;gap:10px}.account-nav nav{order:3;width:100%;margin-left:0;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px!important;overflow:visible}.account-nav .auth-nav-right{margin-left:auto}.account-nav nav a{display:flex;justify-content:center;align-items:center;padding:8px 4px;min-height:44px;white-space:normal;text-align:center;min-width:0;overflow-wrap:anywhere}.account-nav nav .active-link{background:var(--soft);border-radius:6px}}
+@media(max-width:380px){.account-nav nav a{font-size:11px;padding-inline:3px}}
