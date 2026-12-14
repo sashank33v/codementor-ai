@@ -106,8 +106,12 @@ func stageVerdict(s *stage, phase string) (string, error) {
 	return "runtime_error", nil
 }
 func normalize(raw rawResult, language string) (Result, error) {
-	versions := map[string]string{"python": "3.12.0", "go": "1.16.2", "javascript": "20.11.1"}
-	if raw.Language != language || raw.Version != versions[language] {
+	versions := map[string]map[string]bool{
+		"python": {"3.12.0": true, "3.12.16": true},
+		"go": {"1.16.2": true, "1.27.5": true},
+		"javascript": {"20.11.1": true, "24.24.0": true},
+	}
+	if raw.Language != language || !versions[language][raw.Version] {
 		return Result{}, ErrUnavailable
 	}
 	s, phase := raw.Run, "run"
