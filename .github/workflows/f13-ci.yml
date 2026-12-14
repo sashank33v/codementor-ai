@@ -1,0 +1,79 @@
+name: CodeMentor CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: codementor-ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - run: npm ci --no-audit --no-fund
+      - run: npm run check
+  backend-ai:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_USER: codementor
+          POSTGRES_PASSWORD: ci_ephemeral_only
+          POSTGRES_DB: codementor_ai
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U codementor -d codementor_ai"
+          --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      DATABASE_URL: postgres://codementor:ci_ephemeral_only@127.0.0.1:5432/codementor_ai?sslmode=disable
+      CODEMENTOR_TEST_DATABASE_URL: postgres://codementor:ci_ephemeral_only@127.0.0.1:5432/codementor_ai?sslmode=disable
+      APP_ENV: test
+      LLM_ENABLED: 'false'
+      LLM_INTERNAL_TOKEN: ''
+      EXECUTION_DEV_ENABLED: 'false'
+      GITHUB_TOKEN_KEY: ''
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version-file: backend/go.mod
+          cache: false
+      - name: Apply migrations to disposable database
+        working-directory: backend
+        run: go run ./cmd/migrate up
+      - name: Go race and database tests
+        working-directory: backend
+        run: go test -race -count=1 ./...
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Install AI dependencies
+        working-directory: ai-service
+        run: |
+          python -m pip install -r requirements.txt -r requirements-rag.txt
+          python -m pip check
+      - name: Python tests (no external AI credentials)
+        working-directory: ai-service
+        run: python -m pytest -q -rs -p no:cacheprovider tests
+      - name: Gateway unit tests (no privileged executor)
+        working-directory: execution-engine
+        run: python -m unittest -v test_gateway
