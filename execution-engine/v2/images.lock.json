@@ -1,0 +1,19 @@
+{
+  "platform": "linux/amd64",
+  "sandbox_runtime": "runsc",
+  "gvisor_version": "release-20261207.4",
+  "images": {
+    "python": {
+      "version": "3.12.16",
+      "image": "python@sha256:44cf1793efa7c7a476bb0f2cff81443f4a072c90c1cb127e2924933daa3e8c64"
+    },
+    "go": {
+      "version": "1.27.5",
+      "image": "golang@sha256:d4287285014a0f2664e06158c254c19ac707abbdc2120e66cf6a5b6b6d29ed8f"
+    },
+    "javascript": {
+      "version": "24.24.0",
+      "image": "node@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8"
+    }
+  }
+}
