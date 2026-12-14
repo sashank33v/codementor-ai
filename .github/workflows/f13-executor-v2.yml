@@ -20,4 +20,4 @@ jobs:
           python-version: '3.12'
       - name: Policy and lifecycle tests (no Docker privileges)
         working-directory: execution-engine/v2
-        run: python -B -m unittest -v test_worker test_lifecycle test_go_cache
+        run: python -B -m unittest -v test_worker test_lifecycle test_go_cache test_runtime_pins

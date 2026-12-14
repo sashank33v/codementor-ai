@@ -18,6 +18,12 @@ MAX_BINARY = 16 * 1024 * 1024
 GO_CACHE_IMAGE_ID = os.environ.get('CODEMENTOR_V2_GO_CACHE_IMAGE_ID', '')
 if GO_CACHE_IMAGE_ID and not re.fullmatch(r'sha256:[0-9a-f]{64}', GO_CACHE_IMAGE_ID):
     raise RuntimeError('Invalid configured Go cache image ID')
+# Private operator pins: both minimal runtime candidates must be configured together.
+RUNTIME_IMAGE_IDS = {lang: os.environ.get('CODEMENTOR_V2_'+lang.upper()+'_IMAGE_ID', '')
+                     for lang in ('python', 'javascript')}
+if any(RUNTIME_IMAGE_IDS.values()) and not all(re.fullmatch(r'sha256:[0-9a-f]{64}', pin)
+                                              for pin in RUNTIME_IMAGE_IDS.values()):
+    raise RuntimeError('Both minimal runtime image IDs must be valid')
 # Only trusted fixed scripts, never concatenate source or stdin into a shell command.
 RECEIVE = '''set -eu
 umask 077
@@ -78,6 +84,9 @@ def args_for(language, phase, job_id, memory_mb):
 
     # CPU rate is limited to one core; a separate cumulative CPU budget has not been validated.
     script = SCRIPTS[(language, phase)]
+    if RUNTIME_IMAGE_IDS.get(language):
+        image = RUNTIME_IMAGE_IDS[language]
+        script = script.replace(RECEIVE, GO_RECEIVE, 1)
     if language == 'go' and GO_CACHE_IMAGE_ID:
         image = GO_CACHE_IMAGE_ID
         script = script.replace(RECEIVE, GO_RECEIVE, 1)
@@ -176,14 +185,15 @@ class Worker:
         if 'runsc' not in runtime:
             raise EngineUnavailable('runsc unavailable')
         for language, cfg in LOCK['images'].items():
-            image = GO_CACHE_IMAGE_ID if language == 'go' and GO_CACHE_IMAGE_ID else cfg['image']
+            pin = GO_CACHE_IMAGE_ID if language == 'go' else RUNTIME_IMAGE_IDS.get(language, '')
+            image = pin or cfg['image']
             platform = self.docker('image', 'inspect', '--format', '{{.Os}}/{{.Architecture}}', image).decode().strip()
             if platform != LOCK['platform']:
                 raise EngineUnavailable('image platform mismatch')
-            if language == 'go' and GO_CACHE_IMAGE_ID:
+            if pin:
                 actual = self.docker('image', 'inspect', '--format', '{{.Id}}', image).decode().strip()
-                if actual != GO_CACHE_IMAGE_ID:
-                    raise EngineUnavailable('configured Go cache image identity mismatch')
+                if actual != pin:
+                    raise EngineUnavailable('configured runtime image identity mismatch')
 
     def phase(self, language, phase, job, source, stdin, timeout_ms, memory_mb):
         if self.broken.is_set():
