@@ -23,10 +23,11 @@ type Intelligence interface {
 	Generate(context.Context, ai.GenerationRequest) (ai.GenerationResponse, error)
 }
 type API struct {
-	pool   *pgxpool.Pool
-	llm    Intelligence
-	runner execution.Runner
-	slot   chan struct{}
+	pool          *pgxpool.Pool
+	llm           Intelligence
+	runner        execution.Runner
+	cloudPractice bool
+	slot          chan struct{}
 }
 
 func NewAPI(pool *pgxpool.Pool, llm *ai.LLMClient, runner execution.Runner) *API {
@@ -36,6 +37,21 @@ func NewAPI(pool *pgxpool.Pool, llm *ai.LLMClient, runner execution.Runner) *API
 	}
 	return a
 }
+
+// Cloud reference validation is opt-in, using only synthetic server-generated inputs.
+func (a *API) EnableCloudPractice(runner *execution.CloudPracticeRunner) {
+	if a.runner == nil && runner != nil {
+		a.runner = runner
+		a.cloudPractice = true
+	}
+}
+func (a *API) executionScope() string {
+	if a.cloudPractice {
+		return execution.CloudLearningScope
+	}
+	return execution.PrivateScope
+}
+func (a *API) executionConsentAllowed(r Request) bool { return !a.cloudPractice || r.CloudConsent }
 func (a *API) RegisterRoutes(router *gin.Engine, tokens *auth.TokenManager) {
 	g := router.Group("/api/v1/questions", auth.RequireAuth(a.pool, tokens))
 	g.GET("/topics", a.topics)
@@ -44,7 +60,7 @@ func (a *API) RegisterRoutes(router *gin.Engine, tokens *auth.TokenManager) {
 	g.GET("/:id", a.get)
 }
 func (a *API) topics(c *gin.Context) {
-	c.JSON(200, gin.H{"topics": Topics, "languages": []string{"go", "python", "javascript"}, "generation_available": a.llm != nil && a.runner != nil, "validation_scope": "bounded_array_contracts"})
+	c.JSON(200, gin.H{"topics": Topics, "languages": []string{"go", "python", "javascript"}, "generation_available": a.llm != nil && a.runner != nil, "cloud_practice": a.cloudPractice, "validation_scope": "bounded_array_contracts"})
 }
 func fail(c *gin.Context, status int, msg string) { c.JSON(status, gin.H{"error": msg}) }
 
@@ -153,8 +169,12 @@ func (a *API) generate(c *gin.Context) {
 		fail(c, 400, "unsupported topic/difficulty/language or missing external AI consent")
 		return
 	}
+	if !a.executionConsentAllowed(r) {
+		fail(c, 400, "external execution consent required for cloud learning")
+		return
+	}
 	if a.llm == nil || a.runner == nil {
-		fail(c, 503, "generation requires configured AI and trusted local executor")
+		fail(c, 503, "generation requires configured AI and an approved executor")
 		return
 	}
 	user, ok := auth.CurrentUser(c)
@@ -209,10 +229,19 @@ func (a *API) generate(c *gin.Context) {
 		stop(503, "server_case_generation_failed")
 		return
 	}
+	// Provider limits differ from the private sandbox. Keep a consistent 256 MiB
+	// budget in saved cloud cases (Node startup can exceed the private 128 MiB).
+	if a.cloudPractice {
+		for i := range cases {
+			cases[i].MemoryMB = 256
+			cases[i].TimeoutMS = 3000
+		}
+	}
 	var result ai.GenerationResponse
 	var cand Candidate
 	// One bounded repair attempt for model defects only. The exact same
-	// server-owned cases remain private; never send their inputs or outputs.
+	// server-owned cases are never sent to the LLM. In consented cloud learning,
+	// synthetic inputs (not expected outputs) are sent to the execution provider.
 	for attempt := 1; attempt <= 2; attempt++ {
 		var active bool
 		if e = a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM practice_sessions WHERE user_id=$1::text::uuid AND mode='strict' AND status='active' AND (expires_at IS NULL OR expires_at>now()))`, user.ID).Scan(&active); e != nil || active {
@@ -312,7 +341,7 @@ func (a *API) publish(ctx context.Context, attempt, user string, r Request, cont
 	for _, h := range hits {
 		ids = append(ids, h.ChunkID)
 	}
-	meta, e := json.Marshal(map[string]any{"contract_version": "f7-contract-v1", "ai_candidate_title": cand.Title, "parameter": contract.Parameter, "tests_passed": 5, "oracle_generated_hidden": 3, "case_generation": "server_oracle_v2", "validation_scope": "finite_tests_not_proof", "retrieved_chunk_ids": ids, "provider": result.Provider, "usage": result.Usage, "known_total_tokens": result.KnownTotalTokens, "usage_complete": result.UsageComplete, "prompt_version": result.PromptVersion})
+	meta, e := json.Marshal(map[string]any{"contract_version": "f7-contract-v1", "ai_candidate_title": cand.Title, "parameter": contract.Parameter, "tests_passed": 5, "oracle_generated_hidden": 3, "case_generation": "server_oracle_v2", "validation_scope": "finite_tests_not_proof", "execution_scope": a.executionScope(), "retrieved_chunk_ids": ids, "provider": result.Provider, "usage": result.Usage, "known_total_tokens": result.KnownTotalTokens, "usage_complete": result.UsageComplete, "prompt_version": result.PromptVersion})
 	if e != nil {
 		return "", e
 	}
@@ -346,7 +375,7 @@ func (a *API) publish(ctx context.Context, attempt, user string, r Request, cont
 // Explicit allowlist, never serialize the full questions row, metadata, reference or hidden cases.
 func (a *API) read(ctx context.Context, user, id string) ([]byte, error) {
 	var data []byte
-	e := a.pool.QueryRow(ctx, `SELECT jsonb_build_object('id',q.id,'title',q.title,'language',l.slug,'topic',q.topic,'difficulty',q.difficulty,'description',q.description,'constraints',q.constraints,'input_format',q.input_format,'output_format',q.output_format,'starter_code',q.starter_code,'status',q.status,'validated_at',q.validated_at,'examples',COALESCE((SELECT jsonb_agg(jsonb_build_object('case_number',t.case_number,'stdin',t.input_data,'expected_stdout',t.expected_output) ORDER BY t.case_number) FROM question_test_cases t WHERE t.question_id=q.id AND NOT t.is_hidden),'[]'::jsonb),'hidden_case_count',(SELECT count(*) FROM question_test_cases t WHERE t.question_id=q.id AND t.is_hidden)) FROM questions q JOIN programming_languages l ON l.id=q.language_id WHERE q.id=$1::text::uuid AND q.requested_by=$2::text::uuid AND q.status='validated'`, id, user).Scan(&data)
+	e := a.pool.QueryRow(ctx, `SELECT jsonb_build_object('id',q.id,'title',q.title,'language',l.slug,'topic',q.topic,'difficulty',q.difficulty,'description',q.description,'constraints',q.constraints,'input_format',q.input_format,'output_format',q.output_format,'starter_code',q.starter_code,'status',q.status,'validated_at',q.validated_at,'execution_scope',COALESCE(q.generation_metadata->>'execution_scope','private'),'examples',COALESCE((SELECT jsonb_agg(jsonb_build_object('case_number',t.case_number,'stdin',t.input_data,'expected_stdout',t.expected_output) ORDER BY t.case_number) FROM question_test_cases t WHERE t.question_id=q.id AND NOT t.is_hidden),'[]'::jsonb),'hidden_case_count',(SELECT count(*) FROM question_test_cases t WHERE t.question_id=q.id AND t.is_hidden)) FROM questions q JOIN programming_languages l ON l.id=q.language_id WHERE q.id=$1::text::uuid AND q.requested_by=$2::text::uuid AND q.status='validated'`, id, user).Scan(&data)
 	return data, e
 }
 func (a *API) get(c *gin.Context) {

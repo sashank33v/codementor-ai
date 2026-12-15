@@ -69,10 +69,11 @@ func (l *limiter) acquire(id string) (func(), bool) {
 }
 
 type API struct {
-	pool   *pgxpool.Pool
-	runner Runner
-	cloud  *client.OnlineCompiler
-	limits *limiter
+	pool          *pgxpool.Pool
+	runner        Runner
+	cloud         *client.OnlineCompiler
+	cloudPractice *CloudPracticeRunner
+	limits        *limiter
 }
 
 func NewAPI(pool *pgxpool.Pool, runner Runner) *API {

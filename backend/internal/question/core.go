@@ -33,10 +33,11 @@ var Topics = []Topic{
 }
 
 type Request struct {
-	Language   string `json:"language"`
-	Topic      string `json:"topic"`
-	Difficulty string `json:"difficulty"`
-	Consent    bool   `json:"consent_external_ai"`
+	Language     string `json:"language"`
+	Topic        string `json:"topic"`
+	Difficulty   string `json:"difficulty"`
+	Consent      bool   `json:"consent_external_ai"`
+	CloudConsent bool   `json:"cloud_execution_consent,omitempty"`
 }
 
 func (r Request) Validate() (Topic, error) {

@@ -65,6 +65,21 @@ func NewOnlineCompiler(key string) (*OnlineCompiler, error) {
 	return &OnlineCompiler{key: key, slots: make(chan struct{}, 2), http: &http.Client{Transport: tr, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 func (c *OnlineCompiler) Close() { c.http.CloseIdleConnections() }
+
+// CheckLearningBudget is a local admission check, not an upstream health probe
+// or a reservation. Concurrent calls may still consume capacity.
+func (c *OnlineCompiler) CheckLearningBudget(n int) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	used := c.used
+	if c.day != time.Now().UTC().Format("2006-01-02") {
+		used = 0
+	}
+	if n < 1 || n > onlineDailyLimit-used || len(c.slots) >= cap(c.slots) {
+		return ErrBusy
+	}
+	return nil
+}
 func (c *OnlineCompiler) reserve() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

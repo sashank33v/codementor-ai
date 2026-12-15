@@ -31,7 +31,8 @@ func (r practiceStart) valid() bool {
 }
 
 type practiceCode struct {
-	Source string `json:"source_code"`
+	Source       string `json:"source_code"`
+	CloudConsent bool   `json:"cloud_execution_consent,omitempty"`
 }
 
 func validPracticeCode(s string) bool {
@@ -39,8 +40,9 @@ func validPracticeCode(s string) bool {
 }
 
 type practiceSample struct {
-	Source     string `json:"source_code"`
-	CaseNumber int    `json:"case_number"`
+	Source       string `json:"source_code"`
+	CaseNumber   int    `json:"case_number"`
+	CloudConsent bool   `json:"cloud_execution_consent,omitempty"`
 }
 
 func (s practiceSample) valid() bool {

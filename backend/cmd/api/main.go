@@ -173,6 +173,15 @@ func run() error {
 		executionAPI.EnableCloudPlayground(cloud)
 		log.Println("OnlineCompiler consent-based playground enabled; trusted grading disabled")
 	}
+	var cloudPractice *execution.CloudPracticeRunner
+	if os.Getenv("ONLINECOMPILER_PRACTICE_ENABLED") == "true" {
+		if cloudExecutor == nil {
+			return errors.New("cloud practice requires cloud execution mode")
+		}
+		cloudPractice = execution.NewCloudPracticeRunner(cloudExecutor)
+		executionAPI.EnableCloudPractice(cloudPractice)
+		log.Println("OnlineCompiler guided learning enabled; private and strict grading remain disabled")
+	}
 	executionAPI.RegisterRoutes(router, tokenManager)
 
 	// LLM status is protected; generation remains server-to-server.
@@ -222,7 +231,11 @@ func run() error {
 	reviewAPI.RegisterRoutes(router, tokenManager)
 
 	// F7: generated questions are published only after oracle and execution validation.
-	question.NewAPI(pool, llmClient, runner).RegisterRoutes(router, tokenManager)
+	questionAPI := question.NewAPI(pool, llmClient, runner)
+	if cloudPractice != nil {
+		questionAPI.EnableCloudPractice(cloudPractice)
+	}
+	questionAPI.RegisterRoutes(router, tokenManager)
 	mentor.NewAPI(pool, llmClient).RegisterRoutes(router, tokenManager)
 	progress.NewAPI(pool).RegisterRoutes(router, tokenManager)
 	githubAPI, err := githubintegration.NewAPI(pool, os.Getenv("GITHUB_TOKEN_KEY"))

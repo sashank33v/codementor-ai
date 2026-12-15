@@ -34,7 +34,7 @@ func (a *API) refreshPractice(ctx context.Context, user string) error {
 
 // Acquire the same owner locks as F6 and F7 before checking in-flight AI operations.
 func (a *API) createPractice(ctx context.Context, user string, r practiceStart) (string, error) {
-	if !r.valid() {
+	if !r.valid() || !a.practiceModeAllowed(r.Mode) {
 		return "", errPracticeInvalid
 	}
 	if e := a.refreshPractice(ctx, user); e != nil {
@@ -78,14 +78,14 @@ func (a *API) createPractice(ctx context.Context, user string, r practiceStart) 
 	}
 	// Only owner-visible validated F7 questions, verified reference and 5 valid cases (2 public, 3 hidden).
 	var id string
-	e = tx.QueryRow(ctx, `INSERT INTO practice_sessions(user_id,question_id,mode,expires_at,f8_managed) SELECT $1::text::uuid,q.id,$3::varchar,CASE WHEN $3::varchar='strict' THEN now()+make_interval(mins=>$4::int) ELSE NULL END,true FROM questions q JOIN programming_languages l ON l.id=q.language_id JOIN question_reference_solutions ref ON ref.question_id=q.id AND ref.is_verified WHERE q.id=$2::text::uuid AND q.requested_by=$1::text::uuid AND q.status='validated' AND l.is_active AND l.slug IN ('python','go','javascript') AND q.generation_metadata->>'contract_version'='f7-contract-v1' AND (SELECT count(*) FROM question_test_cases t WHERE t.question_id=q.id)=5 AND (SELECT count(*) FROM question_test_cases t WHERE t.question_id=q.id AND NOT t.is_hidden)=2 AND NOT EXISTS(SELECT 1 FROM question_test_cases t WHERE t.question_id=q.id AND (t.timeout_ms>5000 OR t.memory_limit_mb>256 OR octet_length(t.input_data)>16384 OR octet_length(t.expected_output)>16384)) RETURNING id::text`, user, r.QuestionID, r.Mode, r.DurationMinutes).Scan(&id)
+	e = tx.QueryRow(ctx, `INSERT INTO practice_sessions(user_id,question_id,mode,expires_at,f8_managed) SELECT $1::text::uuid,q.id,$3::varchar,CASE WHEN $3::varchar='strict' THEN now()+make_interval(mins=>$4::int) ELSE NULL END,true FROM questions q JOIN programming_languages l ON l.id=q.language_id JOIN question_reference_solutions ref ON ref.question_id=q.id AND ref.is_verified WHERE q.id=$2::text::uuid AND q.requested_by=$1::text::uuid AND q.status='validated' AND l.is_active AND l.slug IN ('python','go','javascript') AND q.generation_metadata->>'contract_version'='f7-contract-v1' AND COALESCE(q.generation_metadata->>'execution_scope','private')=$5 AND (SELECT count(*) FROM question_test_cases t WHERE t.question_id=q.id)=5 AND (SELECT count(*) FROM question_test_cases t WHERE t.question_id=q.id AND NOT t.is_hidden)=2 AND NOT EXISTS(SELECT 1 FROM question_test_cases t WHERE t.question_id=q.id AND (t.timeout_ms>5000 OR t.memory_limit_mb>256 OR octet_length(t.input_data)>16384 OR octet_length(t.expected_output)>16384)) RETURNING id::text`, user, r.QuestionID, r.Mode, r.DurationMinutes, a.practiceScope()).Scan(&id)
 	if e != nil {
 		return "", e
 	}
 	return id, tx.Commit(ctx)
 }
 
-const practiceProjection = `jsonb_build_object('id',s.id,'question_id',s.question_id,'title',q.title,'language',l.slug,'mode',s.mode,'status',s.status,'started_at',s.started_at,'expires_at',s.expires_at,'completed_at',s.completed_at,'server_now',clock_timestamp(),'remaining_seconds',CASE WHEN s.expires_at IS NULL THEN NULL WHEN s.status<>'active' THEN 0 ELSE GREATEST(0,CEIL(EXTRACT(EPOCH FROM s.expires_at-clock_timestamp())))::bigint END,'hints_used',s.hints_used,'submission',(SELECT jsonb_build_object('id',b.id,'status',b.status,'verdict',b.verdict,'passed',(SELECT count(*) FROM submission_test_results r WHERE r.submission_id=b.id AND r.status='passed'),'total',(SELECT count(*) FROM submission_test_results r WHERE r.submission_id=b.id),'runtime_ms',b.runtime_ms,'memory_kb',b.memory_kb,'submitted_at',b.submitted_at,'completed_at',b.completed_at) FROM submissions b WHERE b.session_id=s.id AND b.user_id=s.user_id ORDER BY b.submitted_at DESC,b.id DESC LIMIT 1))`
+const practiceProjection = `jsonb_build_object('id',s.id,'question_id',s.question_id,'title',q.title,'language',l.slug,'mode',s.mode,'execution_scope',COALESCE(q.generation_metadata->>'execution_scope','private'),'status',s.status,'started_at',s.started_at,'expires_at',s.expires_at,'completed_at',s.completed_at,'server_now',clock_timestamp(),'remaining_seconds',CASE WHEN s.expires_at IS NULL THEN NULL WHEN s.status<>'active' THEN 0 ELSE GREATEST(0,CEIL(EXTRACT(EPOCH FROM s.expires_at-clock_timestamp())))::bigint END,'hints_used',s.hints_used,'submission',(SELECT jsonb_build_object('id',b.id,'status',b.status,'verdict',b.verdict,'passed',(SELECT count(*) FROM submission_test_results r WHERE r.submission_id=b.id AND r.status='passed'),'total',(SELECT count(*) FROM submission_test_results r WHERE r.submission_id=b.id),'runtime_ms',b.runtime_ms,'memory_kb',b.memory_kb,'submitted_at',b.submitted_at,'completed_at',b.completed_at) FROM submissions b WHERE b.session_id=s.id AND b.user_id=s.user_id ORDER BY b.submitted_at DESC,b.id DESC LIMIT 1))`
 const practiceJoins = ` FROM practice_sessions s JOIN questions q ON q.id=s.question_id AND q.requested_by=s.user_id JOIN programming_languages l ON l.id=q.language_id `
 
 func (a *API) readPractice(ctx context.Context, user, id string) ([]byte, error) {
@@ -108,13 +108,17 @@ func practiceError(c *gin.Context, e error) {
 	}
 }
 func (a *API) startPractice(c *gin.Context) {
-	u, release, ok := a.admit(c)
+	u, release, ok := a.admitWithRunner(c, a.practiceRunner() != nil)
 	if !ok {
 		return
 	}
 	defer release()
 	var r practiceStart
 	if !decodeRequest(c, &r) {
+		return
+	}
+	if !a.practiceModeAllowed(r.Mode) {
+		fail(c, 400, "cloud learning supports guided mode only; strict requires private execution")
 		return
 	}
 	if !r.valid() {
@@ -218,7 +222,7 @@ func (a *API) abandonPractice(c *gin.Context) {
 	c.Data(200, "application/json", b)
 }
 func (a *API) samplePractice(c *gin.Context) {
-	u, release, ok := a.admit(c)
+	u, release, ok := a.admitWithRunner(c, a.practiceRunner() != nil)
 	if !ok {
 		return
 	}
@@ -226,6 +230,10 @@ func (a *API) samplePractice(c *gin.Context) {
 	id := c.Param("id")
 	var r practiceSample
 	if !decodeRequest(c, &r) {
+		return
+	}
+	if !a.practiceConsentAllowed(r.CloudConsent) {
+		fail(c, 400, "external execution consent required for cloud learning")
 		return
 	}
 	if !r.valid() || !uuidPattern.MatchString(id) {
@@ -240,14 +248,14 @@ func (a *API) samplePractice(c *gin.Context) {
 	}
 	var lang string
 	var tc TestCase
-	e := a.pool.QueryRow(ctx, `SELECT l.slug,t.id::text,t.case_number,t.input_data,t.expected_output,t.is_hidden,t.timeout_ms,t.memory_limit_mb`+practiceJoins+` JOIN question_test_cases t ON t.question_id=q.id WHERE s.id=$1::text::uuid AND s.user_id=$2::text::uuid AND s.f8_managed AND s.status='active' AND (s.expires_at IS NULL OR s.expires_at>clock_timestamp()) AND q.status='validated' AND l.is_active AND t.case_number=$3 AND NOT t.is_hidden`, id, u.ID, r.CaseNumber).Scan(&lang, &tc.ID, &tc.Number, &tc.Input, &tc.Expected, &tc.Hidden, &tc.TimeoutMS, &tc.MemoryMB)
+	e := a.pool.QueryRow(ctx, `SELECT l.slug,t.id::text,t.case_number,t.input_data,t.expected_output,t.is_hidden,t.timeout_ms,t.memory_limit_mb`+practiceJoins+` JOIN question_test_cases t ON t.question_id=q.id WHERE s.id=$1::text::uuid AND s.user_id=$2::text::uuid AND s.f8_managed AND s.status='active' AND (s.expires_at IS NULL OR s.expires_at>clock_timestamp()) AND q.status='validated' AND l.is_active AND t.case_number=$3 AND NOT t.is_hidden AND COALESCE(q.generation_metadata->>'execution_scope','private')=$4 AND ($4<>'cloud_learning' OR s.mode='guided')`, id, u.ID, r.CaseNumber, a.practiceScope()).Scan(&lang, &tc.ID, &tc.Number, &tc.Input, &tc.Expected, &tc.Hidden, &tc.TimeoutMS, &tc.MemoryMB)
 	if e != nil {
 		practiceError(c, e)
 		return
 	}
 	run, stop := context.WithTimeout(c.Request.Context(), 50*time.Second)
 	defer stop()
-	result, e := Evaluate(run, a.runner, lang, r.Source, []TestCase{tc})
+	result, e := Evaluate(run, a.practiceRunner(), lang, r.Source, []TestCase{tc})
 	if e != nil {
 		engineError(c, e)
 		return
@@ -270,7 +278,7 @@ func (a *API) claimPractice(ctx context.Context, user, id, source string) (strin
 	}
 	defer tx.Rollback(context.Background())
 	var qid, lang, status string
-	e = tx.QueryRow(ctx, `SELECT q.id::text,l.slug,s.status`+practiceJoins+` WHERE s.id=$1::text::uuid AND s.user_id=$2::text::uuid AND s.f8_managed AND q.status='validated' AND l.is_active FOR UPDATE OF s`, id, user).Scan(&qid, &lang, &status)
+	e = tx.QueryRow(ctx, `SELECT q.id::text,l.slug,s.status`+practiceJoins+` WHERE s.id=$1::text::uuid AND s.user_id=$2::text::uuid AND s.f8_managed AND q.status='validated' AND l.is_active AND COALESCE(q.generation_metadata->>'execution_scope','private')=$3 AND ($3<>'cloud_learning' OR s.mode='guided') FOR UPDATE OF s`, id, user, a.practiceScope()).Scan(&qid, &lang, &status)
 	if e != nil {
 		return "", "", nil, e
 	}
@@ -355,7 +363,7 @@ func (a *API) finishPractice(ctx context.Context, user, sid, session string, res
 	return summary, tx.Commit(ctx)
 }
 func (a *API) finalPractice(c *gin.Context) {
-	u, release, ok := a.admit(c)
+	u, release, ok := a.admitWithRunner(c, a.practiceRunner() != nil)
 	if !ok {
 		return
 	}
@@ -365,13 +373,17 @@ func (a *API) finalPractice(c *gin.Context) {
 	if !decodeRequest(c, &r) {
 		return
 	}
+	if !a.practiceConsentAllowed(r.CloudConsent) {
+		fail(c, 400, "external execution consent required for cloud learning")
+		return
+	}
 	if !uuidPattern.MatchString(id) || !validPracticeCode(r.Source) {
 		fail(c, 400, "invalid submission")
 		return
 	}
 	ctx, cancel := context.WithTimeout(c.Request.Context(), 5*time.Second)
 	// Avoid consuming a session when the gateway is already known unavailable.
-	e := a.runner.Ready(ctx)
+	e := a.practiceRunner().Ready(ctx)
 	cancel()
 	if e != nil {
 		engineError(c, e)
@@ -385,7 +397,7 @@ func (a *API) finalPractice(c *gin.Context) {
 		return
 	}
 	run, stop := context.WithTimeout(c.Request.Context(), 120*time.Second)
-	result, e := Evaluate(run, a.runner, lang, r.Source, cases)
+	result, e := Evaluate(run, a.practiceRunner(), lang, r.Source, cases)
 	stop()
 	if e != nil {
 		a.failPracticeSubmission(u.ID, sid)
