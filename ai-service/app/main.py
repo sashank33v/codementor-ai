@@ -6,6 +6,7 @@ from fastapi import FastAPI
 
 from app.api.health import router as health_router
 from app.api.readiness import router as readiness_router
+from app.cloud_telemetry import CloudTelemetry, CloudHTTPMiddleware
 from app.core.config import load_settings
 from app.core.database import open_pool, close_pool
 from app.llm.routes import router as llm_router
@@ -36,13 +37,28 @@ async def lifespan(application: FastAPI):
 
     try:
 
-        application.state.llm = LLMService(load_llm_settings(), pool)
+        try:
+            application.state.cloud_telemetry = CloudTelemetry.start()
+            if application.state.cloud_telemetry is not None:
+                logger.info("cloud telemetry enabled")
+        except Exception:
+            application.state.cloud_telemetry = None
+            logger.warning("cloud telemetry unavailable; application continuing")
+        application.state.llm = LLMService(load_llm_settings(), pool, telemetry=application.state.cloud_telemetry)
         application.state.rag = RAGService(pool, application.state.llm)
         # Application serves requests here.
         yield
 
     finally:
 
+        # Flush bounded telemetry outside the event loop before database teardown.
+        telemetry = getattr(application.state, "cloud_telemetry", None)
+        if telemetry is not None:
+            import asyncio
+            try:
+                await asyncio.to_thread(telemetry.close)
+            except Exception:
+                logger.warning("cloud telemetry shutdown incomplete")
         # Shutdown: release database resources.
         try:
             if getattr(application.state, "llm", None) is not None:
@@ -72,6 +88,7 @@ def create_app() -> FastAPI:
     application.state.settings = settings
     application.state.database_pool = None
 
+    application.add_middleware(CloudHTTPMiddleware)
     application.include_router(health_router)
     application.include_router(readiness_router)
     application.include_router(llm_router)

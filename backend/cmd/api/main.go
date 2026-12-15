@@ -108,12 +108,23 @@ func run() error {
 		)
 	}
 
+	cloudObs, obsErr := startCloudTelemetry(ctx)
+	if obsErr != nil {
+		log.Println("cloud telemetry unavailable; application continuing")
+	}
+	if cloudObs != nil {
+		defer cloudObs.close()
+		log.Println("cloud telemetry enabled")
+	}
 	var f13 *f13Metrics
 	if os.Getenv("F13_METRICS_ENABLED") == "true" {
 		f13 = newF13Metrics()
 		router.Use(f13.middleware)
-	} else {
+	} else if cloudObs == nil {
 		router.Use(gin.Logger())
+	}
+	if cloudObs != nil {
+		router.Use(cloudObs.middleware)
 	}
 	router.Use(gin.Recovery())
 	if f13 != nil {

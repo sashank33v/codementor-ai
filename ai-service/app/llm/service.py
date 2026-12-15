@@ -9,6 +9,7 @@ from .models import Answer, LLMError, Usage
 from .prompts import prompt_version, build_prompt
 from .providers import generate
 from .ledger import Ledger
+from app.cloud_telemetry import safe_attempt
 
 
 def unique_object(pairs):
@@ -21,7 +22,8 @@ def unique_object(pairs):
 
 
 class LLMService:
-    def __init__(self, settings, pool, client=None, ledger=None):
+    def __init__(self, settings, pool, client=None, ledger=None, telemetry=None):
+        self.telemetry = telemetry
         self.settings = settings
         self.client = client or httpx.AsyncClient(timeout=httpx.Timeout(18, connect=5), follow_redirects=False, trust_env=False, limits=httpx.Limits(max_connections=4, max_keepalive_connections=2))
         self.ledger = ledger or Ledger(pool, settings.daily_limit)
@@ -72,6 +74,7 @@ class LLMService:
                 else:
                     latency = round((time.monotonic() - start) * 1000)
                     await self.ledger.finish(request_id, number, "success", None, usage, latency)
+                    safe_attempt(self.telemetry, provider.name, "success", None, usage, latency)
                     attempts.append({"provider": provider.name, "model": provider.model, "status": "success", "usage": asdict(usage), "latency_ms": latency})
                     return {"request_id": str(request_id), "provider": provider.name, "model": provider.model,
                             "prompt_version": prompt_version(req), "text": result.text if structured is None else None,
@@ -80,6 +83,7 @@ class LLMService:
                             "usage_complete": all(a["usage"]["total_tokens"] is not None for a in attempts)}
                 latency = round((time.monotonic() - start) * 1000)
                 await self.ledger.finish(request_id, number, "failed", error.code, error.usage, latency)
+                safe_attempt(self.telemetry, provider.name, "failed", error.code, error.usage, latency)
                 attempts.append({"provider": provider.name, "model": provider.model, "status": "failed", "error_code": error.code, "usage": asdict(error.usage), "latency_ms": latency})
                 last = error
                 if not error.fallback:
