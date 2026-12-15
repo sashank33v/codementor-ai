@@ -11,11 +11,16 @@ ENV PATH=/opt/venv/bin:$PATH PIP_DISABLE_PIP_VERSION_CHECK=1
 WORKDIR /build
 COPY requirements.txt requirements-rag.txt ./
 RUN python -m pip install --no-cache-dir --only-binary=:all: -r requirements.txt -r requirements-rag.txt && python -m pip check
+COPY scripts/download_f5_model.py /tmp/download_f5_model.py
+RUN python /tmp/download_f5_model.py /opt/codementor-rag
+
 FROM base AS runtime
 ENV VIRTUAL_ENV=/opt/venv PATH=/opt/venv/bin:$PATH PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 APP_ENV=production
 RUN groupadd --gid 10001 codementor && useradd --uid 10001 --gid 10001 --create-home --shell /usr/sbin/nologin codementor
 WORKDIR /app
 COPY --from=builder /opt/venv /opt/venv
+COPY --from=builder /opt/codementor-rag /opt/codementor-rag
+ENV RAG_MODEL_DIR=/opt/codementor-rag
 COPY app/ ./app/
 RUN chmod -R a+rX /app/app
 RUN python -m pip check && python -c 'import sys,numpy,onnxruntime,tokenizers,pypdf,asyncpg; assert sys.version_info[:2]==(3,12)'
