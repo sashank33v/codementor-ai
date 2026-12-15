@@ -25,10 +25,11 @@ type Intelligence interface {
 	Generate(context.Context, ai.GenerationRequest) (ai.GenerationResponse, error)
 }
 type API struct {
-	pool   *pgxpool.Pool
-	llm    Intelligence
-	runner Runner
-	slots  chan struct{}
+	pool        *pgxpool.Pool
+	llm         Intelligence
+	runner      Runner
+	cloudRunner Runner
+	slots       chan struct{}
 }
 
 func NewAPI(pool *pgxpool.Pool, llm *ai.LLMClient, runner Runner) *API {
@@ -38,6 +39,22 @@ func NewAPI(pool *pgxpool.Pool, llm *ai.LLMClient, runner Runner) *API {
 	}
 	return a
 }
+
+// EnableCloudVerification is for user-supplied review cases only, never grading.
+func (a *API) EnableCloudVerification(runner Runner) { a.cloudRunner = runner }
+
+func (a *API) verifyCorrection(ctx context.Context, r Request, corrected string) Verification {
+	if !r.Verify || corrected == "" || a.runner != nil || a.cloudRunner == nil {
+		return Verify(ctx, a.runner, r, corrected)
+	}
+	if !r.CloudConsent {
+		return Verification{Status: "unavailable", Reason: "external_execution_consent_required"}
+	}
+	v := Verify(ctx, a.cloudRunner, r, corrected)
+	v.Executor = "onlinecompiler"
+	return v
+}
+
 func (a *API) RegisterRoutes(router *gin.Engine, tokens *auth.TokenManager) {
 	g := router.Group("/api/v1/reviews", auth.RequireAuth(a.pool, tokens))
 	g.POST("", a.create)
@@ -227,11 +244,11 @@ func (a *API) create(c *gin.Context) {
 	}
 	v := Verification{Status: "unverified", Reason: "not_requested"}
 	if r.Verify {
-		// Recheck immediately before invoking the trusted local executor.
+		// Recheck immediately before invoking any executor.
 		if e := a.pool.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM practice_sessions WHERE user_id=$1::text::uuid AND mode='strict' AND status='active' AND (expires_at IS NULL OR expires_at>now()))`, user.ID).Scan(&strict); e != nil || strict {
 			v = Verification{Status: "unavailable", Reason: "practice_state_changed"}
 		} else {
-			v = Verify(ctx, a.runner, r, analysis.Corrected)
+			v = a.verifyCorrection(ctx, r, analysis.Corrected)
 		}
 	}
 	if e = a.persist(ctx, id, user.ID, r, signals, hits, result, analysis, v, time.Since(start)); e != nil {

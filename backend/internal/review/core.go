@@ -30,6 +30,7 @@ type Request struct {
 	ExplanationLanguage string `json:"explanation_language"`
 	Consent             bool   `json:"consent_external_ai"`
 	Verify              bool   `json:"verify_fix"`
+	CloudConsent        bool   `json:"cloud_execution_consent,omitempty"`
 	Cases               []Case `json:"verification_cases"`
 }
 type Finding struct {
@@ -65,6 +66,7 @@ type Verification struct {
 	BaselineTested int    `json:"baseline_tested"`
 	FixTested      int    `json:"fix_tested"`
 	Reason         string `json:"reason"`
+	Executor       string `json:"executor,omitempty"`
 }
 
 func oneOf(s string, vals ...string) bool {
@@ -83,7 +85,7 @@ func (r *Request) Validate() error {
 	if r.ExplanationLanguage == "" {
 		r.ExplanationLanguage = "english"
 	}
-	if !oneOf(r.Language, "go", "python", "javascript") || !oneOf(r.ExplanationLanguage, "english", "telgish") || !r.Consent || !nonempty(r.Source, 10000) || len(r.Cases) > 2 || r.Verify != (len(r.Cases) > 0) {
+	if !oneOf(r.Language, "go", "python", "javascript") || !oneOf(r.ExplanationLanguage, "english", "telgish") || !r.Consent || !nonempty(r.Source, 10000) || len(r.Cases) > 2 || r.Verify != (len(r.Cases) > 0) || (r.CloudConsent && !r.Verify) {
 		return ErrInvalid
 	}
 	for _, c := range r.Cases {

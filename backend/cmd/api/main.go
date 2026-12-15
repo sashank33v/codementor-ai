@@ -158,6 +158,7 @@ func run() error {
 		defer client.Close()
 		runner = client
 	}
+	var cloudExecutor *executionclient.OnlineCompiler
 	executionAPI := execution.NewAPI(pool, runner)
 	if os.Getenv("ONLINECOMPILER_ENABLED") == "true" {
 		if runner != nil {
@@ -168,6 +169,7 @@ func run() error {
 			return errors.New("cloud execution configuration failed")
 		}
 		defer cloud.Close()
+		cloudExecutor = cloud
 		executionAPI.EnableCloudPlayground(cloud)
 		log.Println("OnlineCompiler consent-based playground enabled; trusted grading disabled")
 	}
@@ -209,8 +211,15 @@ func run() error {
 		c.JSON(http.StatusOK, status)
 	})
 
-	// F6: authenticated AI reviews; optional execution uses the existing trusted-local runner.
-	review.NewAPI(pool, llmClient, runner).RegisterRoutes(router, tokenManager)
+	// F6: review verification uses either the trusted runner or separately consented cloud execution.
+	reviewAPI := review.NewAPI(pool, llmClient, runner)
+	if os.Getenv("ONLINECOMPILER_REVIEW_ENABLED") == "true" {
+		if cloudExecutor == nil {
+			return errors.New("cloud review verification requires cloud execution mode")
+		}
+		reviewAPI.EnableCloudVerification(cloudExecutor)
+	}
+	reviewAPI.RegisterRoutes(router, tokenManager)
 
 	// F7: generated questions are published only after oracle and execution validation.
 	question.NewAPI(pool, llmClient, runner).RegisterRoutes(router, tokenManager)

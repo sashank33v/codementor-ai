@@ -22,11 +22,12 @@ const onlineDailyLimit = 100 // process-local secondary guard; configure a persi
 const onlineOutputLimit = 16384
 
 type OnlineCompiler struct {
-	key  string
-	http *http.Client
-	mu   sync.Mutex
-	day  string
-	used int
+	key   string
+	http  *http.Client
+	mu    sync.Mutex
+	day   string
+	used  int
+	slots chan struct{}
 }
 
 type onlineRequest struct {
@@ -61,7 +62,7 @@ func NewOnlineCompiler(key string) (*OnlineCompiler, error) {
 	tr.TLSClientConfig = &tls.Config{MinVersion: tls.VersionTLS12}
 	tr.MaxConnsPerHost = 2
 	tr.ResponseHeaderTimeout = 40 * time.Second
-	return &OnlineCompiler{key: key, http: &http.Client{Transport: tr, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
+	return &OnlineCompiler{key: key, slots: make(chan struct{}, 2), http: &http.Client{Transport: tr, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}}, nil
 }
 func (c *OnlineCompiler) Close() { c.http.CloseIdleConnections() }
 func (c *OnlineCompiler) reserve() bool {
@@ -160,6 +161,12 @@ func (c *OnlineCompiler) Execute(ctx context.Context, r Request) (Result, error)
 	}
 	if ctx.Err() != nil {
 		return Result{}, ErrUnavailable
+	}
+	select {
+	case c.slots <- struct{}{}:
+		defer func() { <-c.slots }()
+	default:
+		return Result{}, ErrBusy
 	}
 	if !c.reserve() {
 		return Result{}, ErrBusy
