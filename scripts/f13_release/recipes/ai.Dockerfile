@@ -25,6 +25,7 @@ COPY app/ ./app/
 RUN chmod -R a+rX /app/app
 RUN python -m pip check && python -c 'import sys,numpy,onnxruntime,tokenizers,pypdf,asyncpg; assert sys.version_info[:2]==(3,12)'
 USER 10001:10001
+RUN python -c "from pathlib import Path; p=Path('/opt/codementor-rag'); assert (p/'model.onnx').is_file(), 'Missing model.onnx'; assert (p/'tokenizer.json').is_file(), 'Missing tokenizer.json'; from app.rag.embedding import Embedder; v=Embedder(p).embed(['Explain Python loops'], query=True); assert len(v[0].strip('[]').split(',')) == 384; print('PASS: cloud image RAG inference')"
 RUN python -c "import os, app.main, app.core.config, app.api.health, app.llm.models; assert os.getuid() == 10001"
 EXPOSE 8000
 STOPSIGNAL SIGTERM
