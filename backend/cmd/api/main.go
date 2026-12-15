@@ -158,7 +158,20 @@ func run() error {
 		defer client.Close()
 		runner = client
 	}
-	execution.NewAPI(pool, runner).RegisterRoutes(router, tokenManager)
+	executionAPI := execution.NewAPI(pool, runner)
+	if os.Getenv("ONLINECOMPILER_ENABLED") == "true" {
+		if runner != nil {
+			return errors.New("select only one execution mode")
+		}
+		cloud, err := executionclient.NewOnlineCompiler(os.Getenv("ONLINECOMPILER_API_KEY"))
+		if err != nil {
+			return errors.New("cloud execution configuration failed")
+		}
+		defer cloud.Close()
+		executionAPI.EnableCloudPlayground(cloud)
+		log.Println("OnlineCompiler consent-based playground enabled; trusted grading disabled")
+	}
+	executionAPI.RegisterRoutes(router, tokenManager)
 
 	// LLM status is protected; generation remains server-to-server.
 	var llmClient *ai.LLMClient

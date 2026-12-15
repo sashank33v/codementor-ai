@@ -71,12 +71,17 @@ func (l *limiter) acquire(id string) (func(), bool) {
 type API struct {
 	pool   *pgxpool.Pool
 	runner Runner
+	cloud  *client.OnlineCompiler
 	limits *limiter
 }
 
 func NewAPI(pool *pgxpool.Pool, runner Runner) *API {
 	return &API{pool: pool, runner: runner, limits: newLimiter()}
 }
+
+// EnableCloudPlayground does not grant the hosted provider access to hidden tests,
+// question validation, or review verification.
+func (a *API) EnableCloudPlayground(cloud *client.OnlineCompiler) { a.cloud = cloud }
 func (a *API) RegisterRoutes(router *gin.Engine, tokens *auth.TokenManager) {
 	g := router.Group("/api/v1/execution")
 	g.Use(auth.RequireAuth(a.pool, tokens))
@@ -130,12 +135,15 @@ func decodeRequest(c *gin.Context, out any) bool {
 	return true
 }
 func (a *API) admit(c *gin.Context) (auth.User, func(), bool) {
+	return a.admitWithRunner(c, a.runner != nil)
+}
+func (a *API) admitWithRunner(c *gin.Context, enabled bool) (auth.User, func(), bool) {
 	u, ok := auth.CurrentUser(c)
 	if !ok {
 		fail(c, 401, "authentication required")
 		return u, nil, false
 	}
-	if a.runner == nil {
+	if !enabled {
 		fail(c, 503, "execution disabled")
 		return u, nil, false
 	}
@@ -162,15 +170,16 @@ func (a *API) ready(c *gin.Context) {
 	c.JSON(200, gin.H{"status": "ready", "service": "codementor-execution"})
 }
 func (a *API) run(c *gin.Context) {
-	_, release, ok := a.admit(c)
+	_, release, ok := a.admitWithRunner(c, a.runner != nil || a.cloud != nil)
 	if !ok {
 		return
 	}
 	defer release()
 	var req struct {
-		Language string `json:"language"`
-		Source   string `json:"source_code"`
-		Stdin    string `json:"stdin"`
+		Language     string `json:"language"`
+		Source       string `json:"source_code"`
+		Stdin        string `json:"stdin"`
+		CloudConsent bool   `json:"cloud_execution_consent"`
 	}
 	if !decodeRequest(c, &req) {
 		return
@@ -194,7 +203,16 @@ func (a *API) run(c *gin.Context) {
 		fail(c, 409, "free execution disabled during strict practice")
 		return
 	}
-	result, err := a.runner.Execute(c.Request.Context(), r)
+	var result client.Result
+	if a.runner != nil {
+		result, err = a.runner.Execute(c.Request.Context(), r)
+	} else {
+		if !req.CloudConsent {
+			fail(c, 400, "Cloud execution requires consent to external code and input processing.")
+			return
+		}
+		result, err = a.cloud.Execute(c.Request.Context(), r)
+	}
 	if err != nil {
 		engineError(c, err)
 		return
